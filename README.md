@@ -4,7 +4,7 @@ Google/Nest WiFi custom integration for Home Assistant: network overview, client
 association map, usage history, available Google controls and local Shelly RSSI.
 It can coexist with Home Assistant's official `google_wifi` integration.
 
-**Beta 0.14.0.** This repository is `spkon/ha_google_wifi`. The project is public and licensed under MIT. It is an
+**Beta 0.15.0.** This repository is `spkon/ha_google_wifi`. The project is public and licensed under MIT. It is an
 unofficial community integration, not maintained by Google or Home Assistant.
 
 [Support development on Buy Me a Coffee](https://buymeacoffee.com/spkon)
@@ -118,11 +118,14 @@ the last assignment. This is coverage estimation rather than physical presence,
 and moving original HA devices can change the targets of area-based automations.
 
 The same page groups confirmed-target restarts and speed tests with request
-confirmation and operation status. It also proposes names for generic Google
-clients using exact, unambiguous HA MAC matches. Version 0.11.0 can apply a
+confirmation and operation status. It proposes every Google name that differs
+from an exact, unambiguous HA MAC match. Version 0.11.0 can apply a
 selected proposal, verify its result, undo it and enable automatic naming per
-network. Automatic naming starts disabled. Personalized Google names are
-preserved; uncertain results pause automatic writes and are never retried.
+network. Automatic naming starts disabled. Personalized Google names appear for
+manual review and require an additional explicit approval before replacement;
+automatic work never replaces them. Verified Shelly factory labels are recognized
+using matching HA manufacturer/model evidence and exact MAC identity. Uncertain
+results pause automatic writes and are never retried.
 
 For a one-time cleanup, select device checkboxes and use **Rename selected**, or
 choose **Rename all eligible**. Version 0.11.1 confirms the complete proposal list,
@@ -132,6 +135,9 @@ per network in Management; the default is three. Each request retains individual
 identity checks and read-back verification. Keep Management open
 while the batch runs; use **Stop pending requests** to stop the remaining queue.
 Already active requests may still finish. A failure stops subsequent groups.
+The list refreshes from cached HA discovery when device names/MAC matches change
+and the view is idle. A selection, focused control or open confirmation defers
+that refresh, preserving the review in progress.
 
 The request schema was established by static inspection of Google's Android
 client. This release has no new live Google-account trial: provider acceptance

@@ -45,6 +45,23 @@ def generic_name(name, station_id):
     )
 
 
+def shelly_factory_name(name, mac, records):
+    """Recognize a model-matched Shelly label; never infer identity from its suffix."""
+    if not isinstance(name, str) or not mac:
+        return False
+    compact = mac.replace(":", "")
+    for record in records:
+        if (record.get("manufacturer") or "").casefold() not in {"shelly", "allterco", "allterco robotics"}:
+            continue
+        model = re.sub(r"[^a-z0-9]", "", (record.get("model") or "").casefold()).replace("gen", "g")
+        if not model.startswith("shelly"):
+            continue
+        match = re.fullmatch(re.escape(model) + r"-([0-9a-f]{6,12})(\*)?", name.casefold())
+        if match and (match[1] == compact or (match[2] and len(match[1]) >= 8 and match[1].startswith(compact[:6]))):
+            return True
+    return False
+
+
 def name_proposals(clients, records):
     """Propose names only for unique station MACs with one agreed HA name."""
     index, _ = identity_index(records)
@@ -52,9 +69,6 @@ def name_proposals(clients, records):
     candidates, skipped = [], Counter()
     for sid, client in clients.items():
         original = client.get("google_name", client.get("name", ""))
-        if not generic_name(original, sid):
-            skipped["personalized_name"] += 1
-            continue
         mac = normalize_mac(client.get("mac_address"))
         matches = index.get(mac, []) if mac else []
         if not mac or not matches:
@@ -65,12 +79,19 @@ def name_proposals(clients, records):
             skipped["ambiguous_mac_match"] += 1
             continue
         proposed = next(iter(names))
-        if generic_name(proposed, sid) or len(proposed) > 255 or any(ord(c) < 32 for c in proposed):
+        if not proposed or len(proposed) > 63 or any(ord(c) < 32 or ord(c) == 127 for c in proposed):
             skipped["unsuitable_ha_name"] += 1
             continue
+        if original == proposed:
+            skipped["already_matches"] += 1
+            continue
+        kind = "generic" if generic_name(original, sid) else "factory" if shelly_factory_name(original, mac, matches) else "personalized"
+        automatic = kind != "personalized" and not generic_name(proposed, sid) and not shelly_factory_name(proposed, mac, matches)
         candidates.append({"station_id": sid, "google_name": original,
                            "proposed_name": proposed, "mac_address": mac,
-                           "ha_device_id": min(record["id"] for record in matches), "match": "mac"})
+                           "ha_device_id": min(record["id"] for record in matches), "match": "mac",
+                           "name_kind": kind, "automatic_eligible": automatic,
+                           "manual_review_required": not automatic})
     return sorted(candidates, key=lambda row: (row["proposed_name"].casefold(), row["station_id"])), dict(skipped)
 
 

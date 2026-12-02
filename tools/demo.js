@@ -25,13 +25,18 @@ const demoNaming={enabled:false,paused_reason:null,history:[],excluded_station_i
 const demoNameLimits={};
 const nameLimit=scope=>({max_concurrent:demoNameLimits[scope]||3,concurrency_configurable:true,concurrency_min:1,concurrency_max:10});
 let demoGoogleName='Unnamed device';
+const extraNameRows=[
+ {station_id:'client2',entity_id:'sensor.demo_example_client_client2_point',google_name:'My chosen hall relay',proposed_name:'Hall relay',mac_address:'02:00:00:00:00:03',name_kind:'personalized',automatic_eligible:false,manual_review_required:true},
+ {station_id:'client6',entity_id:'sensor.demo_example_client_client6_point',google_name:'Shelly1PMG4-020000deadb*',proposed_name:'Desk lamp relay',mac_address:'02:00:00:00:00:07',name_kind:'factory',automatic_eligible:true,manual_review_required:false},
+];
+const nameCandidates=()=>[...(demoGoogleName==='Unnamed device'?[{station_id:'client5',entity_id:'sensor.demo_example_client_client5_point',google_name:demoGoogleName,proposed_name:proposedName,mac_address:'02:00:00:00:00:06',name_kind:'generic',automatic_eligible:true,manual_review_required:false}]:[]),...extraNameRows.filter(r=>r.google_name!==r.proposed_name).map(r=>({...r}))];
 const namingSummary=()=>({enabled:demoNaming.enabled,paused_reason:null,last_state:demoNaming.history.at(-1)?.state||'idle',verified_count:demoNaming.history.filter(r=>r.state==='verified').length,unconfirmed_count:0});
 function demoRename(automatic=false){const record={request_id:'demo-name-'+(demoNaming.history.length+1),station_id:'client5',mac_address:'02:00:00:00:00:06',old_name:demoGoogleName,new_name:proposedName,state:'verified',kind:'rename',automatic};demoGoogleName=record.new_name;demoNaming.history.push(record);return record;}
 function management(scope='example'){
  if(scope==='remote-example')return {scope,network_id:scope,name:'Workshop WiFi',location:demoLocations[scope],entity_id:'sensor.demo_remote-example_network_remote_diagnosis',areas:demoAreas,client_area_sync:areaPolicy(scope),points:[{id:'point0',name:'Workshop primary',entity_id:'sensor.demo_remote-example_point_point0_clients',area_id:null,online:true,is_root:true},{id:'point1',name:'Annex point',entity_id:'sensor.demo_remote-example_point_point1_clients',area_id:null,online:true,is_root:false}],name_candidates:[],rename:{enabled:false,history:[],writable:true,...nameLimit(scope),state:'demo_only'}};
  return {scope:'example',network_id:'example',name:'Demo WiFi',location:demoLocations.example,entity_id:'sensor.demo_example_network_network_diagnosis',areas:demoAreas,client_area_sync:areaPolicy(scope),
   points:names.map((name,i)=>({id:`point${i}`,name,entity_id:`sensor.demo_example_point_point${i}_clients`,area_id:areaMappings[`point${i}`],online:true,is_root:i===0})),
-  name_candidates:demoGoogleName==='Unnamed device'?[{station_id:'client5',entity_id:'sensor.demo_example_client_client5_point',google_name:demoGoogleName,proposed_name:proposedName,mac_address:'02:00:00:00:00:06'}]:[],rename:{...demoNaming,...namingSummary(),...nameLimit(scope),state:'schema_verified_android_client',provider_state:'demo_only',writable:true}};
+  name_candidates:nameCandidates(),rename:{...demoNaming,...namingSummary(),...nameLimit(scope),all_name_differences:true,state:'schema_verified_android_client',provider_state:'demo_only',writable:true}};
 }
 function control(kind,id,key,name,domain='button',value='unknown'){
  const sensor=state('example',kind,id,key,value,name,{friendly_name:name});
@@ -95,6 +100,7 @@ function build(){
     Object.assign(entities[`sensor.demo_example_client_client${i}_point`].attributes,{associated_area:area?.name,associated_area_id:area?.id,area_source:area?'wifi_point':null});
     Object.assign(entities[`sensor.demo_example_client_client${i}_point`].attributes,{usage_windows:clientUsage,usage_hourly:clientHistory.series});
     if(i===5)Object.assign(entities[`sensor.demo_example_client_client${i}_point`].attributes,{google_name:demoGoogleName,ha_device_name:proposedName,device_name:demoGoogleName==='Unnamed device'?`Unnamed device (${proposedName})`:demoGoogleName});
+    const review=extraNameRows.find(r=>r.station_id===`client${i}`);if(review)Object.assign(entities[`sensor.demo_example_client_client${i}_point`].attributes,{google_name:review.google_name,ha_device_name:review.proposed_name,device_name:review.google_name===review.proposed_name?review.google_name:`${review.google_name} (${review.proposed_name})`});
     if(rssi!=null){
      control('client',`client${i}`,'roam_rssi_threshold','Roam signal threshold','number',-70);
      control('client',`client${i}`,'roam_interval','Roam scan interval','number',60);
@@ -127,6 +133,16 @@ function build(){
    if(request.service==='set_name_concurrency'){const target=entities[request.service_data.entity_id],limit=request.service_data.max_concurrent;if(target?.attributes.gwi_kind!=='network'||!Number.isInteger(limit)||limit<1||limit>10)throw Error('Invalid demo limit');const scope=target.attributes.gwi_scope;demoNameLimits[scope]=limit;return {response:management(scope)};}
    if(request.service==='get_management')return {response:management(entities[request.service_data.entity_id]?.attributes.gwi_scope)};
    if(request.service==='set_point_area'){const point=management().points.find(p=>p.entity_id===request.service_data.entity_id);if(!point)throw Error('Unknown demo point');areaMappings[point.id]=request.service_data.area_id;return {response:management()};}
+   if(request.service==='rename_client'&&extraNameRows.some(r=>r.entity_id===request.service_data.entity_id)){
+    const row=extraNameRows.find(r=>r.entity_id===request.service_data.entity_id),payload=request.service_data;
+    if(row.google_name!==payload.expected_google_name||row.mac_address!==payload.expected_mac||row.proposed_name!==payload.expected_ha_name||row.manual_review_required&&payload.allow_personalized!==true)throw Error('Demo preview or explicit approval required');
+    const result={request_id:'demo-name-'+(demoNaming.history.length+1),station_id:row.station_id,mac_address:row.mac_address,old_name:row.google_name,new_name:row.proposed_name,state:'verified',kind:'rename',automatic:false,manual_override:!!row.manual_review_required};
+    row.google_name=row.proposed_name;demoNaming.history.push(result);panel.hass=build();return {response:{...management(),name_result:result}};
+   }
+   if(request.service==='undo_name'){
+    const original=demoNaming.history.find(r=>r.request_id===request.service_data.request_id),row=extraNameRows.find(r=>r.station_id===original?.station_id);
+    if(row){if(row.google_name!==original.new_name)throw Error('Demo name changed');const result={...original,request_id:'demo-undo-'+demoNaming.history.length,old_name:original.new_name,new_name:original.old_name,kind:'undo',automatic:false};row.google_name=original.old_name;demoNaming.history.push(result);demoNaming.excluded_station_ids.push(row.station_id);panel.hass=build();return {response:{...management(),name_result:result}};}
+   }
    if(['set_name_sync','rename_client','undo_name','verify_name'].includes(request.service)){
     let result=null;
     if(request.service==='set_name_sync'){demoNaming.enabled=request.service_data.enabled;if(demoNaming.enabled&&demoGoogleName==='Unnamed device'&&!demoNaming.excluded_station_ids.includes('client5'))result=demoRename(true);}

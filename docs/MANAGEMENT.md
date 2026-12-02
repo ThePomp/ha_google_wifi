@@ -127,17 +127,23 @@ loaded backend shows an update notice rather than an unusable control.
 
 ![Name review with a fictional exact-MAC match](images/naming-demo.png)
 
-The page offers HA name suggestions for blank, station-ID, MAC-like and known
-generic Google labels such as **Unnamed Device**. A suggestion requires a valid
+From 0.15.0, **Review device names** lists every Google label different from its
+matched HA name, including factory labels and personalized names. A suggestion requires a valid
 exact MAC match, one agreed HA name and one Google station for that MAC within
 the selected network. IP-only matches and conflicting device names are skipped.
-Personalized Google names and non-placeholder hostnames are preserved. Opening
-the page does not modify any name.
+Personalized Google names are marked **Manual approval required**. Opening the
+page does not modify any name. A changing name/MAC inventory refreshes cached
+suggestions while the view is idle; active selections, focused controls and open
+confirmations defer refresh. The panel never forces a Google poll for this.
 
 Use **Apply name in Google** to review and confirm an individual suggestion.
 To rename several devices once, tick their checkboxes and use **Rename selected**,
 or choose **Rename all eligible**. Review the complete network/name/MAC list and
-confirm. These actions leave automatic naming unchanged. From version 0.12.1,
+confirm. If the preview contains protected differences, tick **I approve replacing
+the protected names shown in this preview** before confirmation becomes available.
+This applies to individual, selected and rename-all requests. The server requires
+the same explicit approval; an older UI cannot silently override a protected name.
+These actions leave automatic naming unchanged. From version 0.12.1,
 up to the configured number of devices run concurrently with individual identity checks, durable
 intent and read-back verification. Each group finishes before the next begins.
 The panel shows active, verified, skipped, review and not-sent counts. A rejected
@@ -164,7 +170,7 @@ update and HA restart; an older loaded backend displays an update notice.
 
 ![Configurable rename limit with fictional data](images/naming-limit-demo.png)
 
-To continue correcting new generic names automatically, expand **Automatic naming**
+To continue correcting generic or verified Shelly factory names automatically, expand **Automatic naming**
 below the suggestions, use **Enable automatic naming** and confirm the selected
 network. This optional section starts collapsed; its current status remains visible.
 The setting starts disabled and is

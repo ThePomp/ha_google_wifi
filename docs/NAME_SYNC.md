@@ -1,9 +1,11 @@
-# Automatic Google client names
+# Google client name review and optional automatic naming
 
-Version 0.11.0 can replace generic Wi-Fi client names in Google with an agreed
-Home Assistant device name. Enable it explicitly for each network in
-**Google WiFi → Management**. It starts disabled. Opening Management, configuring
-point areas or installing the integration does not enable naming.
+Version 0.15.0 proposes every valid Google label different from its exact-MAC
+Home Assistant match in **Google WiFi → Management → Review device names**.
+Personalized labels require additional manual approval before replacement.
+Optional automatic naming starts disabled and must be enabled explicitly for
+each network. Opening Management, configuring areas or installing an update does
+not enable it.
 
 ![Fictional Google name suggestion in the released Management page](images/naming-demo.png)
 
@@ -16,15 +18,31 @@ sensor continues to follow the connected point.
 
 A suggestion requires all of the following:
 
-- A blank, station-ID, MAC-like or recognized generic Google name, such as
-  **Unnamed Device**. Personalized names and ordinary hostnames are preserved.
+- A Google label different from the agreed HA name. Comparisons are exact,
+  including case and punctuation; equal labels produce no suggestion.
 - One Google station for that MAC in the selected network, and an exact MAC
   match with one agreed HA device name. IP-only and ambiguous matches are skipped.
-- A currently connected client, an available cloud network and a name containing
-  1–63 characters without control characters. The length restriction is a
+- A name containing 1–63 characters without control characters. Sending a change
+  additionally requires a currently connected client and available cloud network.
+  The length restriction is a
   conservative integration limit, not a documented Google API limit.
 
 Use **Apply name in Google** to review and confirm one suggestion.
+
+Generic labels and verified Shelly factory labels are distinguished from
+personalized labels. A Shelly classification requires HA manufacturer/model
+metadata matching the label's model prefix, plus the independently verified MAC.
+Full suffixes must equal that MAC; Google's masked hexadecimal variant must
+match its prefix. A suffix is never used to discover identity. Unknown model
+formats remain reviewable as personalized labels instead of becoming automatic
+targets. A default/factory HA target also requires manual approval.
+
+**Manual approval required** means the confirmation checkbox must be selected for
+that preview. The HA service separately requires `allow_personalized: true` and
+an interactive administrator. Automatic work ignores protected rows, even if a
+caller attempts to pass that flag. A verified manual override records
+`manual_override: true` in its existing intent/history entry. No setting is enabled
+by reviewing or manually applying a suggestion.
 
 From version 0.11.1, tick individual suggestions and use **Rename selected**, or
 use **Rename all eligible** for the current eligible list. Both are one-time
@@ -143,7 +161,10 @@ an unattended automation cannot enable this feature or apply a manual rename.
 | `google_wifi_insights.undo_name` | Network member `entity_id`, history `request_id` | Undo the latest verified rename after fresh identity checks. |
 
 The response includes the management view and `name_result` for an individual
-operation. `rename.history` contains private intent/verification records;
+operation. Protected rows additionally require `allow_personalized: true`.
+Each proposal includes `name_kind`, `automatic_eligible` and
+`manual_review_required`; `rename.all_name_differences` advertises the new review
+behavior. `rename.history` contains private intent/verification records;
 `rename.provider_state` is `not_tested` before a request. `rename.state` describes
 the source of the implemented schema, not proof that the backend accepts it for
 your account. Compact `name_sync` status on network diagnostic attributes records

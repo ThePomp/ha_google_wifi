@@ -47,6 +47,15 @@ groups repeated network names without mixing homes. Completed badges identify
 the action, escaped target and date in both supported languages; Management keeps
 action context through language changes. No physical network action is needed.
 
+The 0.15.0 name-review tests cover arbitrary differing labels, exact equality,
+duplicate MACs, invalid targets, model-verified full/masked Shelly factory names
+and protected default HA targets. Isolated HA services reject unapproved overrides
+before any provider read/write, require an interactive administrator and prevent
+automatic calls from bypassing the protection. UI tests freeze individual/bulk
+previews, require the extra checkbox, preserve automatic settings and defer
+cached-inventory refresh while controls or confirmations are active. Fictional
+browser checks exercise all three label kinds and explicit approval in EN/PT.
+
 The archive uses fixed timestamps, stable permissions, sorted members and LF text.
 The verifier checks versions, translations, mirrored UI, archive/source identity,
 unexpected members and common credential patterns. A release still requires a

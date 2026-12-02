@@ -100,7 +100,7 @@ def register_services(hass):
         elif service == "rename_client":
             if kind != "client":
                 raise HomeAssistantError("Select a Google WiFi client entity")
-            result = await coordinator.names.async_rename(nid, sid, call.data["expected_google_name"], call.data["expected_mac"], call.data["expected_ha_name"])
+            result = await coordinator.names.async_rename(nid, sid, call.data["expected_google_name"], call.data["expected_mac"], call.data["expected_ha_name"], allow_personalized=call.data["allow_personalized"])
         elif service == "undo_name":
             result = await coordinator.names.async_undo(nid, call.data["request_id"])
         else:
@@ -152,6 +152,6 @@ def register_services(hass):
     hass.services.async_register(DOMAIN, "set_client_area_sync", client_area_sync, schema=vol.Schema({**base, vol.Required("enabled"): bool, vol.Optional("include_matched_devices", default=False): bool}), supports_response=SupportsResponse.ONLY)
     hass.services.async_register(DOMAIN, "set_name_sync", naming, schema=vol.Schema({**base, vol.Required("enabled"): bool}), supports_response=SupportsResponse.ONLY)
     hass.services.async_register(DOMAIN, "set_name_concurrency", name_concurrency, schema=vol.Schema({**base, vol.Required("max_concurrent"): name_concurrency_limit}), supports_response=SupportsResponse.ONLY)
-    hass.services.async_register(DOMAIN, "rename_client", naming, schema=vol.Schema({**base, vol.Required("expected_google_name"): str, vol.Required("expected_ha_name"): str, vol.Required("expected_mac"): str}), supports_response=SupportsResponse.ONLY)
+    hass.services.async_register(DOMAIN, "rename_client", naming, schema=vol.Schema({**base, vol.Required("expected_google_name"): str, vol.Required("expected_ha_name"): str, vol.Required("expected_mac"): str, vol.Optional("allow_personalized", default=False): bool}), supports_response=SupportsResponse.ONLY)
     for service in ("undo_name", "verify_name"):
         hass.services.async_register(DOMAIN, service, naming, schema=vol.Schema({**base, vol.Required("request_id"): str}), supports_response=SupportsResponse.ONLY)

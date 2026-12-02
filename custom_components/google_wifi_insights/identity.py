@@ -170,6 +170,7 @@ def ha_records(hass):
         if not name:
             continue
         record = {"id": device.id, "name": name, "user_name": bool(device.name_by_user),
+                  "manufacturer": device.manufacturer, "model": device.model,
                   "macs": set(), "ips": set(), "config_entry_id": device.config_entry_id,
                   "identifiers": device.identifiers}
         for kind, value in device.connections:

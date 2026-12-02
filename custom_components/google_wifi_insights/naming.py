@@ -65,7 +65,7 @@ class NameSync:
 
     def response(self, nid):
         history = self.network(nid).get("history", [])
-        return {**self.summary(nid), "writable": True, "concurrency_configurable": True,
+        return {**self.summary(nid), "writable": True, "concurrency_configurable": True, "all_name_differences": True,
                 "concurrency_min": 1, "concurrency_max": MAX_CONCURRENT_NAMES, "state": "schema_verified_android_client",
                 "provider_state": history[-1]["state"] if history else "not_tested",
                 "history": deepcopy(self.network(nid).get("history", [])[-20:]),
@@ -147,12 +147,14 @@ class NameSync:
             raise HomeAssistantError("Select a current Google account client")
         return network
 
-    def _proposal(self, nid, sid, expected_name, expected_mac, expected_ha_name):
+    def _proposal(self, nid, sid, expected_name, expected_mac, expected_ha_name, *, allow_personalized=False, automatic=False):
         network = self._client(nid, sid)
         candidates, _ = name_proposals(network["clients"], ha_records(self.hass))
         row = next((r for r in candidates if r["station_id"] == sid), None)
         if not row or (row["google_name"], row["mac_address"], row["proposed_name"]) != (expected_name, normalize_mac(expected_mac), expected_ha_name):
             raise HomeAssistantError("The Google name or exact HA MAC match changed; refresh the preview")
+        if row["manual_review_required"] and (automatic or not allow_personalized):
+            raise HomeAssistantError("This name difference requires explicit manual approval; automatic naming cannot replace it")
         if not network["clients"][sid].get("connected"):
             raise HomeAssistantError("The selected client must be connected")
         name = row["proposed_name"]
@@ -213,9 +215,11 @@ class NameSync:
             await self._finish(nid, request_id, "rejected" if rejected else "unconfirmed", pause="request_rejected" if rejected else "delivery_or_readback_unconfirmed")
         return deepcopy(next(r for r in self.network(nid)["history"] if r["request_id"] == request_id))
 
-    async def async_rename(self, nid, sid, expected_name, expected_mac, expected_ha_name, *, automatic=False):
+    async def async_rename(self, nid, sid, expected_name, expected_mac, expected_ha_name, *, automatic=False, allow_personalized=False):
         async with self._operation(nid, sid) as revision:
-            row = self._proposal(nid, sid, expected_name, expected_mac, expected_ha_name)
+            def check():
+                return self._proposal(nid, sid, expected_name, expected_mac, expected_ha_name, allow_personalized=allow_personalized, automatic=automatic)
+            row = check()
             if self._pending(nid, sid):
                 raise HomeAssistantError("Verify the unconfirmed name change before sending another request")
             try:
@@ -226,7 +230,7 @@ class NameSync:
             if (fresh["name"], fresh["mac"]) != (expected_name, row["mac_address"]):
                 self._failed(nid)
                 raise HomeAssistantError("The current Google name or MAC changed; no rename was sent")
-            self._proposal(nid, sid, expected_name, expected_mac, expected_ha_name)
+            check()
             if revision != self._failure_revision.get(nid, 0):
                 raise HomeAssistantError("Another name request failed; no rename was sent")
             if automatic and (not self.network(nid).get("enabled") or self.network(nid).get("paused_reason") or sid in self.network(nid).get("excluded", [])):
@@ -234,10 +238,11 @@ class NameSync:
             record = {"request_id": uuid4().hex, "station_id": sid, "mac_address": row["mac_address"],
                       "ha_device_id": row["ha_device_id"], "old_name": fresh["name"], "new_name": row["proposed_name"],
                       "restore_automatic": not fresh["raw_name"] or fresh["raw_name"] == fresh["automatic_name"],
-                      "state": "unconfirmed", "kind": "rename", "automatic": automatic, "updated_at": now_iso()}
+                      "state": "unconfirmed", "kind": "rename", "automatic": automatic,
+                      "manual_override": row["manual_review_required"] and allow_personalized, "updated_at": now_iso()}
             await self._record(nid, record)
             try:
-                self._proposal(nid, sid, expected_name, expected_mac, expected_ha_name)
+                check()
             except HomeAssistantError:
                 if not self.coordinator._stopping:
                     await self._finish(nid, record["request_id"], "cancelled")
@@ -316,7 +321,7 @@ class NameSync:
                     return
                 sid = row["station_id"]
                 attempted = any(r["station_id"] == sid and r["state"] != "cancelled" for r in settings.get("history", []))
-                if sid in settings.get("excluded", []) or attempted or not network["clients"][sid].get("connected") or len(row["proposed_name"]) > 63:
+                if not row["automatic_eligible"] or sid in settings.get("excluded", []) or attempted or not network["clients"][sid].get("connected") or len(row["proposed_name"]) > 63:
                     continue
                 remaining -= 1
                 try:

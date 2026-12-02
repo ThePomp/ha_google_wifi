@@ -32,7 +32,7 @@ JavaScript objects.
 | `mesh-demo.png` | Google's point-to-primary assessments. |
 | `map-demo.png` | Scrolled client-to-point map with fictional IPs/MACs. |
 | `management-demo.png` | Point-to-area mapping. |
-| `naming-demo.png` | An exact-MAC name proposal; automatic naming is disabled. |
+| `naming-demo.png` | The 0.15.0 preview for generic, factory and personalized labels, with explicit manual-override consent unchecked and confirmation disabled. Captured from fictional data on 2026-12-02; automatic naming is disabled. |
 | `locations-demo.png` | Independent networks labeled by home/building. |
 | `connection-guide-demo.png` | Connection steps reached from a local-status network. |
 | `management-mobile-demo.png` | Management on a narrow screen, with every tab and the single network selector visible. |

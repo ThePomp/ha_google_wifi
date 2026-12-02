@@ -436,3 +436,40 @@ test('completed action messages retain their action and target when HA language 
  card.hass={...hass,language:'pt'};assert.match(card._status.textContent,/Testar mesh até ao principal · Example point/);
  assert.equal(calls.filter(c=>c.service==='google_action').length,1);
 });
+
+test('a personalized suggestion needs explicit consent and sends only the frozen preview',async()=>{
+ const candidate={...data().name_candidates[0],entity_id:'sensor.client',google_name:'Chosen label',name_kind:'personalized',manual_review_required:true,automatic_eligible:false};
+ const {root,card,calls,hass}=environment(request=>({...data(),name_candidates:[candidate],rename:{writable:true,enabled:false},...(request.service==='rename_client'?{name_result:{state:'verified'}}:{})}));
+ hass.states['sensor.client']={state:'Example point',attributes:{google_name:'Chosen label'}};await settle();
+ assert.match(root.textContent,/Personalized Google name/);click(root,'Apply name in Google');
+ const consent=root.querySelector('.override-consent input'),confirm=[...root.querySelectorAll('button')].find(b=>b.textContent==='Confirm request');
+ assert.equal(confirm.disabled,true);confirm.click();assert.equal(calls.filter(c=>c.service==='rename_client').length,0);
+ candidate.proposed_name='Changed after preview';consent.click();assert.equal(confirm.disabled,false);confirm.click();await settle();
+ const sent=calls.find(c=>c.service==='rename_client');assert.equal(sent.service_data.expected_ha_name,'Example phone');assert.equal(sent.service_data.allow_personalized,true);
+ assert.equal(card._data.rename.enabled,false);assert.equal(calls.some(c=>c.service==='set_name_sync'),false);
+});
+
+test('mixed rename-all batches require consent and approve only the protected rows',async()=>{
+ const {root,card,calls,hass,candidates}=batchEnvironment(undefined,{count:3,concurrency:3});await settle();
+ candidates[0].manual_review_required=true;candidates[0].name_kind='personalized';candidates[0].google_name='Chosen label';hass.states['sensor.client0'].attributes.google_name='Chosen label';card._renderContent();
+ click(root,'Rename all eligible');const consent=root.querySelector('.override-consent input');assert.ok(consent);
+ assert.equal(click(root,'Confirm request').disabled,true);assert.equal(calls.filter(c=>c.service==='rename_client').length,0);
+ consent.click();click(root,'Confirm request');await settle();await settle();
+ const writes=calls.filter(c=>c.service==='rename_client');assert.equal(writes.length,3);assert.equal(writes[0].service_data.allow_personalized,true);assert.equal('allow_personalized' in writes[1].service_data,false);
+ assert.equal(card._data.rename.enabled,false);
+});
+
+test('a changing client inventory refreshes cached suggestions only while the view is idle',async()=>{
+ const {root,card,hass,calls}=environment();await settle();const initial=calls.length;
+ hass.states['sensor.new_client']={state:'Example point',attributes:{gwi_scope:'entry:one',gwi_kind:'client',gwi_item_id:'new',gwi_metric:'point',google_name:'New factory label',ha_device_name:'Example relay',mac_address:'02:00:00:00:00:09',connected:true}};
+ const select=root.querySelector('select[data-point]');select.focus();select.value='studio';select.dispatchEvent(new select.ownerDocument.defaultView.Event('change'));
+ card.hass={...hass};await settle();assert.equal(calls.length,initial);assert.equal(root.activeElement,select);
+ select.blur();card.hass={...hass};await settle();assert.equal(calls.length,initial+1);assert.equal(calls.at(-1).service,'get_management');assert.equal(root.querySelector('select[data-point]').value,'studio');
+ for(let i=0;i<20;i++)card.hass={...hass};await settle();assert.equal(calls.length,initial+1);
+ assert.equal(calls.some(c=>c.service==='rename_client'||c.service==='set_name_sync'),false);
+});
+
+test('protected-name consent is localized and cancellation never sends a request',async()=>{
+ const {root,card,hass,calls}=batchEnvironment();await settle();card._data.name_candidates[0].manual_review_required=true;card._data.name_candidates[0].name_kind='personalized';card.hass={...hass,language:'pt'};
+ selectName(root,0);click(root,'Renomear selecionados');assert.match(root.textContent,/nomes protegidos/);assert.equal(click(root,'Confirmar pedido').disabled,true);click(root,'Cancelar');assert.equal(calls.filter(c=>c.service==='rename_client').length,0);
+});

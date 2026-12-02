@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.15.0 — Review every Google/HA name difference (beta)
+
+- Show every differing valid name with a unique, exact MAC match and one agreed
+  HA name. Include Shelly factory labels, hostnames and personalized Google labels.
+  Equal names, ambiguous/IP-only matches and invalid targets create no action.
+- Require additional explicit approval in the UI and HA service before replacing
+  protected labels. Freeze individual and bulk previews; automatic naming cannot
+  override personalized names. Existing automatic settings stay unchanged.
+- Recognize Shelly factory labels with HA manufacturer/model evidence and MAC
+  validation, including Google's masked variant. Default-looking HA targets stay
+  manual-only. No identity is inferred from a name's hexadecimal suffix.
+- Refresh cached suggestions when the name/MAC inventory changes while the view
+  is idle. Preserve drafts, selections, disclosures and scroll during review.
+- Add isolated server/UI regressions and update English documentation and the
+  fictional naming demo. No new Google endpoints or normal polling changes.
+
+Install the complete update and restart HA to activate the backend protections.
+Older clients must explicitly supply the new approval flag for protected names.
+
 ## 0.14.0 — Usage chart detail and clearer network controls (beta)
 
 - Add byte and time axes to network/client usage charts, with selectable

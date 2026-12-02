@@ -155,7 +155,7 @@ set_name_concurrency:
           mode: box
 rename_client:
   name: Apply a proposed Google name
-  description: Apply the current exact-MAC HA name to a generic Google client name. Requires an interactive administrator, the preview values and fresh identity validation. Saves intent before sending and verifies the resulting Google name.
+  description: Apply a reviewed exact-MAC HA name after fresh identity validation. Personalized names require explicit manual approval. Saves intent before sending and verifies the resulting Google name.
   fields:
     entity_id:
       required: true
@@ -174,6 +174,12 @@ rename_client:
       required: true
       selector:
         text:
+    allow_personalized:
+      name: Approve manual name override
+      description: Explicitly approve this preview when it replaces a personalized Google name or uses a factory/default HA name. Does not enable automatic naming.
+      default: false
+      selector:
+        boolean:
 verify_name:
   name: Verify a name change
   description: Read Google again to verify a recorded name change. Does not send a rename or automatically repeat the original request.

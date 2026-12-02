@@ -25,7 +25,7 @@ def test_only_explicit_placeholder_names_are_generic(name, expected):
     assert generic_name(name, "client0") is expected
 
 
-def test_name_proposals_reject_ip_only_ambiguous_duplicate_and_custom_names():
+def test_name_proposals_reject_ip_only_ambiguous_and_duplicate_macs():
     clients = {"ok": {"google_name": "Unnamed Device", "mac_address": "020000000001"},
                "ip": {"google_name": "Unnamed Device", "ip_address": "192.0.2.10"},
                "custom": {"google_name": "My chosen name", "mac_address": "02:00:00:00:00:01"},
@@ -36,11 +36,12 @@ def test_name_proposals_reject_ip_only_ambiguous_duplicate_and_custom_names():
     original = copy.deepcopy(clients)
     candidates, skipped = name_proposals(clients, records)
     assert candidates == []  # Even a personalized station sharing this MAC is ambiguous.
-    assert skipped == {"ambiguous_mac_match": 2, "no_exact_mac_match": 1, "personalized_name": 1}
+    assert skipped == {"ambiguous_mac_match": 3, "no_exact_mac_match": 1}
     clients.pop("custom")
     candidates, _ = name_proposals(clients, records)
     assert candidates == [{"station_id": "ok", "google_name": "Unnamed Device", "proposed_name": "Example phone",
-                           "mac_address": "02:00:00:00:00:01", "ha_device_id": "ha1", "match": "mac"}]
+                           "mac_address": "02:00:00:00:00:01", "ha_device_id": "ha1", "match": "mac",
+                           "name_kind": "generic", "automatic_eligible": True, "manual_review_required": False}]
     assert original["ok"] == clients["ok"]  # Preview never changes the cached Google name.
     records.append({"id": "ha0", "name": "Example phone", "macs": ["02:00:00:00:00:01"]})
     assert name_proposals(clients, records)[0][0]["ha_device_id"] == "ha0"
@@ -247,11 +248,12 @@ async def test_names_use_discovered_mac_and_stay_private_to_management(real_hass
     assert data["name_candidates"][0]["entity_id"] == carrier(real_hass, "client", "point").entity_id
     exported = json.dumps(await async_get_config_entry_diagnostics(real_hass, entry))
     assert "Example phone" not in exported and matched.id not in exported and "02:00:00:00:00:01" not in exported
-    # A later personalized name is preserved and no longer offered for remediation.
+    # A later personalized name is reviewable but cannot be changed automatically.
     network["clients"]["client0"]["google_name"] = "My custom Google label"
     await entry.runtime_data.async_refresh()
     data = await call(real_hass, "get_management", {"entity_id": carrier(real_hass, "network", "diagnosis").entity_id})
-    assert data["name_candidates"] == []
+    assert data["name_candidates"][0]["manual_review_required"] is True
+    assert data["name_candidates"][0]["automatic_eligible"] is False
     assert await real_hass.config_entries.async_remove(entry.entry_id)
 
 
