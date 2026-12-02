@@ -15,6 +15,7 @@
   is idle. Preserve drafts, selections, disclosures and scroll during review.
 - Add isolated server/UI regressions and update English documentation and the
   fictional naming demo. No new Google endpoints or normal polling changes.
+- Update the test-only ws dependency to 8.23.1 to address GHSA-37g9-w4hg-h9qr.
 
 Install the complete update and restart HA to activate the backend protections.
 Older clients must explicitly supply the new approval flag for protected names.
