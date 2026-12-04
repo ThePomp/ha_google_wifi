@@ -258,6 +258,7 @@ async def test_concurrent_requests_do_not_send_duplicate_renames(real_hass, monk
 
 
 async def test_enabling_schedules_a_real_bounded_background_batch(real_hass, monkeypatch):
+    await real_hass.async_start()
     entry, _, identity, writer, device, snapshot = await setup_names(real_hass, monkeypatch)
     network = network_fixture(4)
     providers = {}
@@ -296,6 +297,7 @@ async def test_enabling_schedules_a_real_bounded_background_batch(real_hass, mon
 async def test_unload_cancels_automatic_writer_and_restored_intent_pauses_after_uncertainty(real_hass, monkeypatch):
     from custom_components.google_wifi_insights.naming import NameSync
 
+    await real_hass.async_start()
     entry, _, _, writer, _, _ = await setup_names(real_hass, monkeypatch)
     started = asyncio.Event()
 

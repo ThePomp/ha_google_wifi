@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.16.3 — Defer optional startup diagnostics (beta)
+
+- Validate core Google networks, point status and client associations at startup,
+  then defer optional traffic/history, firmware/hardware, sensitive-MAC operations,
+  LAN diagnostics and Shelly radio probes until HA has started.
+- Keep missing measurements unknown and optional reads explicitly deferred. Keep
+  normal setup retry/reauthentication, partial-network recovery, stable IDs and
+  existing endpoint backoff. Loading into running HA retains a full first refresh.
+- Cancel deferred listeners/tasks on unload and prevent automatic naming from a
+  startup-only snapshot. Preserve all naming opt-ins and area settings.
+- Add real HA startup-barrier, identity, cancellation, failure/recovery and naming
+  regressions, with all external HTTP blocked in tests. No live boot-time claim.
+
+Activation requires a normal backend integration update during maintenance.
+Copying frontend assets alone does not activate this change.
+
 ## 0.16.2 — Keep selected Google names locally (beta)
 
 - Add **Keep current Google names for selected**, with a frozen confirmation,

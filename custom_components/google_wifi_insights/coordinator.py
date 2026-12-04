@@ -6,10 +6,11 @@ from collections import Counter
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 
-from homeassistant.core import callback
+from homeassistant.core import CoreState, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import area_registry, device_registry
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .actions import build_action
@@ -58,6 +59,8 @@ class WifiCoordinator(DataUpdateCoordinator):
         self.client_areas = ClientAreaSync(hass, entry)
         self.names = NameSync(self)
         self._name_task = None
+        self._startup_task = None
+        entry.async_on_unload(self._cancel_startup_task)
         entry.async_on_unload(self._cancel_name_task)
         entry.async_on_unload(hass.bus.async_listen(area_registry.EVENT_AREA_REGISTRY_UPDATED, self._areas_changed))
         entry.async_on_unload(self._cancel_operation_tasks)
@@ -73,6 +76,7 @@ class WifiCoordinator(DataUpdateCoordinator):
                 data["android_id"],
             )
         )
+        self.client.defer_optional = hass.state is not CoreState.running
 
     async def _async_update_data(self):
         try:
@@ -81,7 +85,7 @@ class WifiCoordinator(DataUpdateCoordinator):
             await self.names.async_load()
             snapshot = enrich_snapshot(self.hass, self.config_entry, apply_roaming(await self.client.snapshot(), self.data))
             self._merge_local_points(snapshot)
-            if isinstance(self.client, CloudClient):
+            if isinstance(self.client, CloudClient) and not self.client.defer_optional:
                 configured_hosts = {p["host"] for entry in self.hass.config_entries.async_entries(DOMAIN)
                                     if entry.data.get("mode") == "local" for p in entry.data.get("points", [])}
                 await self.lan.enrich_cloud(snapshot, configured_hosts, self.config_entry.options.get("lan_gateway"))
@@ -89,8 +93,9 @@ class WifiCoordinator(DataUpdateCoordinator):
                 for point in network["points"].values():
                     apply_point_information(point)
                 apply_network_information(network)
-            async with self._radio_update_lock:
-                snapshot = await self.radio.enrich(snapshot)
+            if not self.client.defer_optional:
+                async with self._radio_update_lock:
+                    snapshot = await self.radio.enrich(snapshot)
             self._update_device_metadata(snapshot)
             if isinstance(self.client, CloudClient):
                 for nid, network in snapshot["networks"].items():
@@ -123,13 +128,32 @@ class WifiCoordinator(DataUpdateCoordinator):
             raise UpdateFailed(str(error)) from None
 
     @callback
+    def async_start_deferred_refresh(self):
+        """Start diagnostic reads after HA is ready, without holding its startup."""
+        if self.client.defer_optional:
+            self.config_entry.async_on_unload(async_at_started(self.hass, self._ha_started))
+
+    @callback
+    def _ha_started(self, hass):
+        if self._stopping:
+            return
+        self.client.defer_optional = False
+        self._startup_task = self.config_entry.async_create_background_task(
+            hass, self.async_request_refresh(), f"{DOMAIN} deferred diagnostics", eager_start=False)
+
+    @callback
+    def _cancel_startup_task(self):
+        if self._startup_task and not self._startup_task.done():
+            self._startup_task.cancel()
+
+    @callback
     def async_start_name_sync(self):
         self.config_entry.async_on_unload(self.async_add_listener(self._schedule_name_sync))
         self._schedule_name_sync()
 
     @callback
     def _schedule_name_sync(self):
-        if (not self._stopping and self.last_update_success and self.data
+        if (not self._stopping and not self.client.defer_optional and self.last_update_success and self.data
                 and isinstance(self.client, CloudClient) and not self.names.busy
                 and (self._name_task is None or self._name_task.done()) and self.names.automatic_due()):
             self._name_task = self.config_entry.async_create_background_task(

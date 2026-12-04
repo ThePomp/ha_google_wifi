@@ -229,6 +229,7 @@ class LocalClient:
     def __init__(self, session, points, lan=None):
         self.session, self.points = session, points
         self.lan = lan
+        self.defer_optional = False
 
     async def snapshot(self):
         points = {}
@@ -246,7 +247,8 @@ class LocalClient:
             points[point["host"]] = local_point(point, status)
             if self.lan and status:
                 self.lan.observe_status(point["host"], status)
-                points[point["host"]]["lan_information"] = await self.lan.point(point["host"])
+                if not self.defer_optional:
+                    points[point["host"]]["lan_information"] = await self.lan.point(point["host"])
         if not any(point["reachable"] for point in points.values()):
             raise ApiError("No Google Wifi point responded")
         return {
@@ -287,6 +289,9 @@ class CloudClient:
         self._action_lock = asyncio.Lock()
         self._mesh_requests = {}
         self._optional_slots = asyncio.Semaphore(3)
+        # HA startup needs identities and associations, not every diagnostic read.
+        # The coordinator clears this only after EVENT_HOMEASSISTANT_STARTED.
+        self.defer_optional = False
 
     async def async_validate_account(self):
         """Check authentication and network discovery without polling every metric."""
@@ -698,22 +703,64 @@ class CloudClient:
             raise ApiError("Unexpected client record format")
         for key in ("status", "stations"):
             read_status[key] = {"state": "available", "retrieved_at": collected_at, "stale": False}
-        # Traffic is optional. A throttled request still triggers backoff.
-        try:
-            metrics = await self._get(
-                prefix + "realtimeMetrics?prettyPrint=false"
-            )
-            read_status["realtimeMetrics"] = {"state": "available", "retrieved_at": collected_at, "stale": False}
-        except AuthError, RateLimitError:
-            raise
-        except ApiError as error:
-            metrics = {}
-            read_status["realtimeMetrics"] = {"state": "error", "http_status": error.status, "stale": True}
+        metrics = {}
+        if self.defer_optional:
+            for key in ("realtimeMetrics", *READS, *("usage_" + mode for mode in WINDOWS),
+                        "groupDetails", "userPreferences"):
+                read_status[key] = {"state": "deferred", "stale": True}
+        else:
+            # Traffic is optional. A throttled request still triggers backoff.
+            try:
+                metrics = await self._get(prefix + "realtimeMetrics?prettyPrint=false")
+                read_status["realtimeMetrics"] = {"state": "available", "retrieved_at": collected_at, "stale": False}
+            except AuthError, RateLimitError:
+                raise
+            except ApiError as error:
+                read_status["realtimeMetrics"] = {"state": "error", "http_status": error.status, "stale": True}
         self.radio_evidence["networks"].append({
             "status": radio_schema(status),
             "stations": radio_schema(clients),
             "metrics": radio_schema(metrics),
         })
+        if not self.defer_optional:
+            await self._read_network_extras(group, group_id, prefix)
+        extras = self._optional_cache.get(group_id, {})
+        network = cloud_network(
+            group, status, clients["stations"], metrics,
+            {} if self.defer_optional else await self._station_macs(group_id, clients["stations"]),
+            extras.get("speedTestResults", {}),
+        )
+        for records in ([network], network["points"].values(), network["clients"].values()):
+            for item in records:
+                if not isinstance(item.get("name"), str) or len(item["name"]) > 512:
+                    raise ApiError("Unexpected Google network identity format")
+                if item.get("firmware") is not None and not isinstance(item["firmware"], str):
+                    raise ApiError("Unexpected Google firmware format")
+        network["startup_deferred"] = self.defer_optional
+        network["google_telemetry"]["fullStatus"] = safe_metadata(status)
+        network["google_telemetry"]["fullRealtimeMetrics"] = safe_metadata(metrics)
+        for station in clients["stations"]:
+            network["clients"][station["id"]]["_station_metadata"] = station
+        apply_history(network, self._histories.get(group_id, {}))
+        apply_extras(network, group, extras, self._read_status.get(group_id, {}), self._action_status.get(group_id, {}))
+        from .information import clean, firmware_notes
+        network["google_telemetry"]["groupDetails"] = clean(extras.get("groupDetails", {}))
+        network["google_telemetry"]["accountPreferences"] = clean(self._optional_cache.get("_account", {}).get("userPreferences", {}))
+        if not self.defer_optional:
+            read_status["userPreferences"] = self._read_status.get("_account", {}).get("userPreferences", {}).copy()
+        for aid, point in network["points"].items():
+            version = point.get("firmware")
+            note_status = self._read_status.get("_firmware", {}).get("notes:"+str(version), {"state": "not_supplied", "stale": True})
+            read_status["notes:"+str(version)] = note_status.copy()
+            point["firmware_notes"] = firmware_notes(self._optional_cache.get("_firmware", {}).get("notes:"+str(version), {}), version, note_status)
+            point["hardware_setup_information"] = clean(extras.get("hardware:"+aid, {}))
+            point["google_telemetry"]["hardwareSetupInformation"] = point["hardware_setup_information"]
+        network["operations"] = self._operations.get(group_id, []).copy()
+        network["last_operation"] = network["operations"][-1]["state"] if network["operations"] else "NONE"
+        return network
+
+    async def _read_network_extras(self, group, group_id, prefix):
+        """Keep optional endpoint TTLs/backoff out of the HA startup barrier."""
         await self._poll_operations(group_id)
         reads = [self._optional(group_id, key, prefix+key+"?prettyPrint=false", ttl) for key, ttl in READS.items()]
         for mode, (_, _, ttl) in WINDOWS.items():
@@ -723,7 +770,6 @@ class CloudClient:
         for result in read_results:
             if isinstance(result, BaseException):
                 raise result
-        extras = self._optional_cache.get(group_id, {})
         await self._optional(group_id, "groupDetails", prefix.rstrip("/")+"?prettyPrint=false", 900)
         await self._optional("_account", "userPreferences", "userPreferences?prettyPrint=false", 3600)
         supplemental = []
@@ -740,35 +786,3 @@ class CloudClient:
         for result in results:
             if isinstance(result, BaseException):
                 raise result
-        extras = self._optional_cache.get(group_id, {})
-        network = cloud_network(
-            group, status, clients["stations"], metrics,
-            await self._station_macs(group_id, clients["stations"]),
-            extras.get("speedTestResults", {}),
-        )
-        for records in ([network], network["points"].values(), network["clients"].values()):
-            for item in records:
-                if not isinstance(item.get("name"), str) or len(item["name"]) > 512:
-                    raise ApiError("Unexpected Google network identity format")
-                if item.get("firmware") is not None and not isinstance(item["firmware"], str):
-                    raise ApiError("Unexpected Google firmware format")
-        network["google_telemetry"]["fullStatus"] = safe_metadata(status)
-        network["google_telemetry"]["fullRealtimeMetrics"] = safe_metadata(metrics)
-        for station in clients["stations"]:
-            network["clients"][station["id"]]["_station_metadata"] = station
-        apply_history(network, self._histories.get(group_id, {}))
-        apply_extras(network, group, extras, self._read_status.get(group_id, {}), self._action_status.get(group_id, {}))
-        from .information import clean, firmware_notes
-        network["google_telemetry"]["groupDetails"] = clean(extras.get("groupDetails", {}))
-        network["google_telemetry"]["accountPreferences"] = clean(self._optional_cache.get("_account", {}).get("userPreferences", {}))
-        read_status["userPreferences"] = self._read_status.get("_account", {}).get("userPreferences", {}).copy()
-        for aid, point in network["points"].items():
-            version = point.get("firmware")
-            note_status = self._read_status.get("_firmware", {}).get("notes:"+str(version), {"state": "not_supplied", "stale": True})
-            read_status["notes:"+str(version)] = note_status.copy()
-            point["firmware_notes"] = firmware_notes(self._optional_cache.get("_firmware", {}).get("notes:"+str(version), {}), version, note_status)
-            point["hardware_setup_information"] = clean(extras.get("hardware:"+aid, {}))
-            point["google_telemetry"]["hardwareSetupInformation"] = point["hardware_setup_information"]
-        network["operations"] = self._operations.get(group_id, []).copy()
-        network["last_operation"] = network["operations"][-1]["state"] if network["operations"] else "NONE"
-        return network

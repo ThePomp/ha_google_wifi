@@ -23,6 +23,7 @@ async def async_setup_entry(hass, entry):
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_setup_frontend(hass, entry.entry_id)
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
+    coordinator.async_start_deferred_refresh()
     coordinator.async_start_name_sync()
     return True
 

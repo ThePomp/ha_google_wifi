@@ -347,6 +347,7 @@ async def test_google_controls_history_permissions_and_readback_in_real_ha(real_
 
 @pytest.mark.asyncio
 async def test_real_ha_roaming_services_and_radio_discovery(real_hass, monkeypatch):
+    await real_hass.async_start()
     from types import MappingProxyType
 
     from homeassistant.exceptions import HomeAssistantError
