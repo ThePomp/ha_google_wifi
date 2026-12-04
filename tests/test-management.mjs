@@ -31,6 +31,62 @@ function environment(handler){
 }
 function click(root,text){const b=[...root.querySelectorAll('button')].find(b=>b.textContent===text);assert.ok(b,'Button exists: '+text);b.click();return b;}
 
+function editableEnvironment(count=1,protectedFirst=false){
+ const records=new Map(),accepted=new Map();let env;
+ for(const scope of ['entry:one','entry:two'])records.set(scope,Array.from({length:count},(_,i)=>({station_id:'client'+i,entity_id:'sensor.'+scope.replace(':','_')+'_client'+i,google_name:i===0&&protectedFirst?'Chosen Google label':'Unnamed device',proposed_name:'HA device '+i,mac_address:'02:00:00:00:00:'+i.toString(16).padStart(2,'0'),manual_review_required:i===0&&protectedFirst,gwi_device_id:'a'.repeat(32)})));
+ const response=(scope,record)=>{const d=data(scope),rows=records.get(scope);d.rename={writable:true,enabled:false,editable_names:true,review_acceptance:true,history:[],max_concurrent:3};d.accepted_names=rows.filter(c=>accepted.get(scope+':'+c.station_id)===c.google_name).map(c=>({...c}));d.name_candidates=rows.filter(c=>c.google_name!==c.proposed_name&&!d.accepted_names.some(a=>a.station_id===c.station_id)).map(c=>({...c}));if(record)d.name_result=record;return d;};
+ env=environment(request=>{const p=request.service_data,scope=p.entity_id.includes('entry_two')?'entry:two':'entry:one';if(request.service==='get_management')return response(scope);const row=records.get(scope).find(c=>c.entity_id===p.entity_id);assert.ok(row);let record;
+  if(request.service==='set_name_review'){if(p.accepted)accepted.set(scope+':'+row.station_id,row.google_name);else accepted.delete(scope+':'+row.station_id);record={...row,state:p.accepted?'accepted':'review'};}
+  else{assert.equal(request.service,'rename_client');record={...row,new_name:p.new_name??p.expected_ha_name,kind:'rename',automatic:false,state:'verified'};row.google_name=record.new_name;env.hass.states[row.entity_id].attributes.google_name=row.google_name;if(p.new_name)accepted.set(scope+':'+row.station_id,row.google_name);}
+  return response(scope,record);
+ });
+ for(const rows of records.values())for(const row of rows)env.hass.states[row.entity_id]={state:'Example point',attributes:{google_name:row.google_name}};
+ return {...env,records,accepted};
+}
+function editName(root,value,index=0){const input=root.querySelectorAll('input[data-name-draft]')[index];assert.ok(input);input.value=value;input.dispatchEvent(new input.ownerDocument.defaultView.Event('input'));return input;}
+
+test('a custom edited target is frozen independently of the HA match and still needs protected-name consent',async()=>{
+ const {root,calls,card}=editableEnvironment(1,true);await settle();const input=editName(root,'Preferred Google label');
+ click(root,'Apply name in Google');assert.match(root.querySelector('.confirmation').textContent,/Chosen Google label → Preferred Google label/);assert.equal(click(root,'Confirm request').disabled,true);
+ input.value='Different DOM value after preview';root.querySelector('.override-consent input').click();click(root,'Confirm request');await settle();
+ const sent=calls.find(c=>c.service==='rename_client').service_data;assert.equal(sent.new_name,'Preferred Google label');assert.equal(sent.expected_ha_name,'HA device 0');assert.equal(sent.allow_personalized,true);assert.equal(card._data.rename.enabled,false);assert.equal(card._data.accepted_names.length,1);
+});
+
+test('bulk renaming applies each edited target while preserving its original HA identity preview',async()=>{
+ const {root,calls}=editableEnvironment(3);await settle();for(let i=0;i<3;i++)editName(root,'Custom '+i,i);
+ click(root,'Rename all eligible');assert.match(root.querySelector('.confirmation').textContent,/Unnamed device → Custom 0/);assert.match(root.querySelector('.confirmation').textContent,/Unnamed device → Custom 2/);click(root,'Confirm request');await settle();await settle();
+ const sent=calls.filter(c=>c.service==='rename_client');assert.equal(sent.length,3);sent.forEach((c,i)=>{assert.equal(c.service_data.expected_ha_name,'HA device '+i);assert.equal(c.service_data.new_name,'Custom '+i);});assert.match(root.textContent,/3 verified/);assert.equal(calls.some(c=>c.service==='set_name_sync'),false);
+});
+
+test('keeping a Google name hides its suggestion and review again restores it without a Google write',async()=>{
+ const {root,calls,card}=editableEnvironment(1,true);await settle();click(root,'Keep current Google name');assert.match(root.querySelector('.confirmation').textContent,/No Google request is sent/);click(root,'Confirm request');await settle();
+ assert.equal(card._data.name_candidates.length,0);assert.equal(card._data.accepted_names.length,1);assert.match(root.textContent,/Current Google name accepted/);click(root,'Review name again');click(root,'Confirm request');await settle();assert.equal(card._data.name_candidates.length,1);assert.equal(card._data.accepted_names.length,0);
+ assert.deepEqual(calls.map(c=>c.service),['get_management','set_name_review','set_name_review']);assert.equal(card._data.rename.enabled,false);assert.equal(root.querySelector('a[href="/config/devices/device/'+('a'.repeat(32))+'"]').textContent,'Open device name controls');
+});
+
+test('invalid or unchanged edited names never dispatch and cannot enter a manual batch',async()=>{
+ const {root,calls}=editableEnvironment();await settle();for(const value of ['', '  ', 'x'.repeat(64), 'Bad\tname', 'Bad\u200bname', 'Unnamed device']){editName(root,value);click(root,'Apply name in Google');assert.equal(root.querySelector('.confirmation'),null,JSON.stringify(value));assert.equal(click(root,'Rename all eligible').disabled,true);}assert.equal(calls.length,1);
+});
+
+test('name drafts retain focus across HA updates, survive refresh and stay bound to the exact preview and network',async()=>{
+ const {root,card,hass,records}=editableEnvironment();await settle();const input=editName(root,'Saved draft');input.focus();for(let i=0;i<100;i++)card.hass={...hass};assert.equal(root.activeElement,input);assert.equal(input.value,'Saved draft');
+ click(root,'Refresh view');await settle();assert.equal(root.querySelector('input[data-name-draft]').value,'Saved draft');
+ const select=card._selector;select.value='entry:two';select.dispatchEvent(new select.ownerDocument.defaultView.Event('change'));await settle();assert.equal(root.querySelector('input[data-name-draft]').value,'HA device 0');select.value='entry:one';select.dispatchEvent(new select.ownerDocument.defaultView.Event('change'));await settle();assert.equal(root.querySelector('input[data-name-draft]').value,'Saved draft');
+ records.get('entry:one')[0].proposed_name='New HA identity label';click(root,'Refresh view');await settle();assert.equal(root.querySelector('input[data-name-draft]').value,'New HA identity label');
+});
+
+test('an unconfirmed local review response never claims the name was accepted and is not retried',async()=>{
+ const row={...data().name_candidates[0],entity_id:'sensor.client'};const {root,card,calls,hass}=environment(request=>({...data(),name_candidates:[row],accepted_names:[],rename:{writable:true,enabled:false,review_acceptance:true},...(request.service==='set_name_review'?{name_result:{state:'accepted',station_id:'wrong',google_name:row.google_name,mac_address:row.mac_address}}:{})}));hass.states[row.entity_id]={state:'Example point',attributes:{google_name:row.google_name}};await settle();click(root,'Keep current Google name');click(root,'Confirm request');await settle();assert.match(root.textContent,/request failed/);assert.doesNotMatch(root.textContent,/Current Google name accepted/);for(let i=0;i<20;i++)card.hass={...hass};assert.equal(calls.filter(c=>c.service==='set_name_review').length,1);
+});
+
+test('accepting and reviewing names remains local during a network outage',async()=>{
+ const {root,card,hass,calls}=editableEnvironment();await settle();hass.states['sensor.entry_one'].state='unavailable';card.hass={...hass};assert.equal(click(root,'Keep current Google name').disabled,false);click(root,'Confirm request');await settle();assert.equal(card._data.accepted_names.length,1);assert.equal(calls.filter(c=>c.service==='set_name_review').length,1);assert.equal(calls.some(c=>c.service==='rename_client'||c.service==='set_name_sync'),false);
+});
+
+test('a later review revision refreshes cached names without erasing confirmed local feedback',async()=>{
+ const {root,card,hass,calls}=editableEnvironment();await settle();click(root,'Keep current Google name');click(root,'Confirm request');await settle();assert.match(root.textContent,/Current Google name accepted/);hass.states['sensor.entry_one'].attributes.name_sync={review_revision:1};card.hass={...hass};await settle();assert.equal(calls.filter(c=>c.service==='get_management').length,2);assert.match(root.textContent,/Current Google name accepted/);assert.equal(calls.filter(c=>c.service==='set_name_review').length,1);
+});
+
 test('management loads cached data once and retains drafts, focus and scroll during HA updates',async()=>{
  const {card,root,hass,calls}=environment();await settle();
  const select=root.querySelector('select[data-point]');select.value='studio';select.dispatchEvent(new select.ownerDocument.defaultView.Event('change'));select.focus();

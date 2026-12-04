@@ -3,6 +3,7 @@ from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import EntityCategory
 
 from .entity import WifiEntity, add_dynamic_entities
+from .name_controls import GoogleNameButton
 
 BUTTONS = {"network": ("restart_network", "test_internet", "clear_priority", "refresh_metrics"),
            "point": ("restart_point", "test_mesh", "test_local", "test_clients"),
@@ -16,8 +17,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
     def factory(nid, kind, sid, item):
         if item.get("source") != "google_cloud":
             return []
-        return [GoogleButton(entry.runtime_data, entry, nid, kind, sid, item, key) for key in BUTTONS[kind]
-                if not (key == "test_mesh" and item.get("is_root") is True)]
+        entities = [GoogleButton(entry.runtime_data, entry, nid, kind, sid, item, key) for key in BUTTONS[kind]
+                    if not (key == "test_mesh" and item.get("is_root") is True)]
+        if kind == "client":
+            entities.extend(GoogleNameButton(entry.runtime_data, entry, nid, kind, sid, item, key)
+                            for key in ("apply_google_name", "accept_google_name", "review_google_name"))
+        return entities
     add_dynamic_entities(entry.runtime_data, entry, async_add_entities, factory)
 
 

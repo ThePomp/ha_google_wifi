@@ -89,10 +89,10 @@ def register_services(hass):
     async def naming(call):
         await authorized(call)
         service = call.service
-        interactive = service in ("rename_client", "undo_name") or service == "set_name_sync" and call.data["enabled"]
+        interactive = service in ("rename_client", "undo_name", "set_name_review") or service == "set_name_sync" and call.data["enabled"]
         if interactive and not call.context.user_id:
             raise HomeAssistantError("Name changes require an interactive Home Assistant administrator")
-        coordinator, nid, kind, sid = resolve(call.data["entity_id"], allow_unavailable=service == "set_name_sync" and not call.data["enabled"])
+        coordinator, nid, kind, sid = resolve(call.data["entity_id"], allow_unavailable=service == "set_name_review" or service == "set_name_sync" and not call.data["enabled"])
         result = None
         if service == "set_name_sync":
             await coordinator.names.async_set_enabled(nid, call.data["enabled"])
@@ -100,7 +100,11 @@ def register_services(hass):
         elif service == "rename_client":
             if kind != "client":
                 raise HomeAssistantError("Select a Google WiFi client entity")
-            result = await coordinator.names.async_rename(nid, sid, call.data["expected_google_name"], call.data["expected_mac"], call.data["expected_ha_name"], allow_personalized=call.data["allow_personalized"])
+            result = await coordinator.names.async_rename(nid, sid, call.data["expected_google_name"], call.data["expected_mac"], call.data["expected_ha_name"], allow_personalized=call.data["allow_personalized"], new_name=call.data.get("new_name"))
+        elif service == "set_name_review":
+            if kind != "client":
+                raise HomeAssistantError("Select a Google WiFi client entity")
+            result = await coordinator.names.async_set_review(nid, sid, call.data["expected_google_name"], call.data["expected_mac"], call.data["accepted"])
         elif service == "undo_name":
             result = await coordinator.names.async_undo(nid, call.data["request_id"])
         else:
@@ -152,6 +156,7 @@ def register_services(hass):
     hass.services.async_register(DOMAIN, "set_client_area_sync", client_area_sync, schema=vol.Schema({**base, vol.Required("enabled"): bool, vol.Optional("include_matched_devices", default=False): bool}), supports_response=SupportsResponse.ONLY)
     hass.services.async_register(DOMAIN, "set_name_sync", naming, schema=vol.Schema({**base, vol.Required("enabled"): bool}), supports_response=SupportsResponse.ONLY)
     hass.services.async_register(DOMAIN, "set_name_concurrency", name_concurrency, schema=vol.Schema({**base, vol.Required("max_concurrent"): name_concurrency_limit}), supports_response=SupportsResponse.ONLY)
-    hass.services.async_register(DOMAIN, "rename_client", naming, schema=vol.Schema({**base, vol.Required("expected_google_name"): str, vol.Required("expected_ha_name"): str, vol.Required("expected_mac"): str, vol.Optional("allow_personalized", default=False): bool}), supports_response=SupportsResponse.ONLY)
+    hass.services.async_register(DOMAIN, "rename_client", naming, schema=vol.Schema({**base, vol.Required("expected_google_name"): str, vol.Required("expected_ha_name"): str, vol.Required("expected_mac"): str, vol.Optional("allow_personalized", default=False): bool, vol.Optional("new_name"): str}), supports_response=SupportsResponse.ONLY)
+    hass.services.async_register(DOMAIN, "set_name_review", naming, schema=vol.Schema({**base, vol.Required("expected_google_name"): str, vol.Required("expected_mac"): str, vol.Required("accepted"): bool}), supports_response=SupportsResponse.ONLY)
     for service in ("undo_name", "verify_name"):
         hass.services.async_register(DOMAIN, service, naming, schema=vol.Schema({**base, vol.Required("request_id"): str}), supports_response=SupportsResponse.ONLY)

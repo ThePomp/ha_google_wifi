@@ -12,4 +12,4 @@ CONF_ANDROID_ID = "android_id"
 CONF_INTERVAL = "scan_interval"
 CONF_ADVANCED = "allow_advanced_actions"
 CONF_DESTRUCTIVE = "allow_destructive_actions"
-PLATFORMS = ["sensor", "binary_sensor", "device_tracker", "number", "switch", "button"]
+PLATFORMS = ["sensor", "binary_sensor", "device_tracker", "number", "switch", "button", "text"]

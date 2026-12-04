@@ -155,7 +155,7 @@ set_name_concurrency:
           mode: box
 rename_client:
   name: Apply a proposed Google name
-  description: Apply a reviewed exact-MAC HA name after fresh identity validation. Personalized names require explicit manual approval. Saves intent before sending and verifies the resulting Google name.
+  description: Apply a reviewed HA or custom name after fresh exact-MAC identity validation. Personalized names require explicit manual approval. Saves intent before sending and verifies the resulting Google name. Does not enable automatic naming.
   fields:
     entity_id:
       required: true
@@ -174,10 +174,36 @@ rename_client:
       required: true
       selector:
         text:
+    new_name:
+      name: Custom Google name
+      description: Optional manually edited target of 1–63 printable characters. Keep expected_ha_name equal to the original HA match so identity is validated independently.
+      selector:
+        text:
     allow_personalized:
       name: Approve manual name override
       description: Explicitly approve this preview when it replaces a personalized Google name or uses a factory/default HA name. Does not enable automatic naming.
       default: false
+      selector:
+        boolean:
+set_name_review:
+  name: Accept or review the current Google name
+  description: Keep a current Google name out of suggestions and automatic naming, or return it to review. A decision is bound to this network, station, exact unique MAC and current Google name. Stored locally; sends no Google request. Requires an interactive administrator.
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: google_wifi_insights
+    expected_google_name:
+      required: true
+      selector:
+        text:
+    expected_mac:
+      required: true
+      selector:
+        text:
+    accepted:
+      required: true
       selector:
         boolean:
 verify_name:

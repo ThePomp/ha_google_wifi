@@ -197,8 +197,16 @@ class WifiManagement:
             return entities.get(f"{self.entry.entry_id}:{nid}:{kind}:{sid}:{metric}")
 
         candidates, skipped = name_proposals(network["clients"], ha_records(self.hass))
-        for row in candidates:
+        names = self.entry.runtime_data.names
+        visible = names.filter_proposals(nid, candidates)
+        if len(visible) != len(candidates):
+            skipped["accepted_google_name"] = len(candidates) - len(visible)
+        candidates = visible
+        accepted = names.accepted_names(nid)
+        for row in [*candidates, *accepted]:
             row["entity_id"] = target("client", row["station_id"], "point")
+            own = registry.async_get(row["entity_id"]) if row["entity_id"] else None
+            row["gwi_device_id"] = own.device_id if own else None
         return {
             "network_id": nid, "scope": f"{self.entry.entry_id}:{nid}", "name": network["name"],
             "location": location_details(self.locations.get(nid)),
@@ -210,7 +218,7 @@ class WifiManagement:
                         "area_id": point.get("mapped_area_id"), "area_name": point.get("mapped_area"),
                         "online": point.get("online"), "is_root": point.get("is_root")}
                        for pid, point in network["points"].items()],
-            "name_candidates": candidates, "names_skipped": skipped,
+            "name_candidates": candidates, "names_skipped": skipped, "accepted_names": accepted,
             "rename": self.entry.runtime_data.names.response(nid),
             "available": self.entry.runtime_data.last_update_success and network.get("reachable") is not False,
         }

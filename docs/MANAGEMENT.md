@@ -6,6 +6,13 @@ currently available Google account network. Local-only mode has no cloud client
 association inventory. Existing dashboard cards keep working; the Management
 page is part of the bundled sidebar panel.
 
+Version 0.16.0 lets administrators edit suggested names, accept existing Google
+labels locally and restore those accepted devices to review. Each Google WiFi
+client's native HA device page also has a name draft and explicit apply button.
+These controls preserve automatic naming's current opt-in state. Local accepted
+decisions and drafts work during outages; actual Google writes require a current,
+connected client and fresh identity verification. [Name review and device controls](NAME_SYNC.md).
+
 From version 0.12.2, use the shared **Network** selector above the page. Management
 requires one Google account network, so it replaces **All networks** with an
 explicit cloud target. The selected home still limits the available networks;

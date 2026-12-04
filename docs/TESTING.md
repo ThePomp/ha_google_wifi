@@ -111,3 +111,14 @@ Verify that checking **Automatically follow Wi-Fi Point areas** and saving keeps
 the selected state, without enabling **Also move matching Home Assistant devices**
 or automatic naming. Check the new controls at 320, 768 and 1280 pixels in English
 and Portuguese/dark mode. No real HA registry or device area is changed by the demo.
+
+For 0.16.0 naming QA, edit **Name to apply in Google** and inspect the frozen
+individual or bulk preview. A custom verified fixture name should move into
+**Accepted Google names**. Use **Keep current Google name** and **Review name again**
+to test local acceptance without a simulated Google rename. Preserve input focus,
+drafts, selections and scroll through the ordinary three-second fixture updates.
+Automatic naming must remain disabled throughout this manual flow. Native HA
+text/button services, admin contexts, reload persistence, stale/ambiguous MACs,
+uncertain writes and outage behavior are exercised by `tests/test_name_controls.py`
+in the isolated real-HA test environment; the browser fixture does not simulate
+Home Assistant's device-configuration editor or prove a real Google write.

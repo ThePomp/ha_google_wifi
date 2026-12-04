@@ -22,6 +22,16 @@ DEFAULT_CONCURRENT_NAMES = 3
 MAX_CONCURRENT_NAMES = 10
 
 
+def google_display_name(value):
+    """Validate the exact manual target before creating an intent or cloud call."""
+    if not isinstance(value, str) or any(not char.isprintable() for char in value):
+        raise HomeAssistantError("Google names must contain 1 to 63 printable characters")
+    value = value.strip()
+    if not 1 <= len(value) <= 63:
+        raise HomeAssistantError("Google names must contain 1 to 63 printable characters")
+    return value
+
+
 class NameSync:
     def __init__(self, coordinator):
         self.coordinator = coordinator
@@ -58,6 +68,7 @@ class NameSync:
         data = self.network(nid)
         history = data.get("history", [])
         return {"enabled": data.get("enabled") is True, "paused_reason": data.get("paused_reason"),
+                "review_revision": data.get("review_revision", 0),
                 "max_concurrent": self.concurrency(nid),
                 "last_state": history[-1]["state"] if history else "idle",
                 "verified_count": sum(r["state"] == "verified" for r in history),
@@ -66,10 +77,84 @@ class NameSync:
     def response(self, nid):
         history = self.network(nid).get("history", [])
         return {**self.summary(nid), "writable": True, "concurrency_configurable": True, "all_name_differences": True,
+                "editable_names": True, "review_acceptance": True,
                 "concurrency_min": 1, "concurrency_max": MAX_CONCURRENT_NAMES, "state": "schema_verified_android_client",
                 "provider_state": history[-1]["state"] if history else "not_tested",
                 "history": deepcopy(self.network(nid).get("history", [])[-20:]),
                 "excluded_station_ids": list(self.network(nid).get("excluded", []))}
+
+    async def async_require_manual_admin(self, context):
+        if not context or not context.user_id:
+            raise HomeAssistantError("Name changes require an interactive Home Assistant administrator")
+        user = await self.hass.auth.async_get_user(context.user_id)
+        if not user or not user.is_admin:
+            raise HomeAssistantError("Name changes require a Home Assistant administrator")
+
+    def _cached_identity(self, nid, sid, expected_name=None, expected_mac=None):
+        """Local review needs a unique MAC, but may be changed during an outage."""
+        network = (self.coordinator.data or {}).get("networks", {}).get(nid, {})
+        item = network.get("clients", {}).get(sid)
+        if self.coordinator._stopping or not isinstance(self.coordinator.client, CloudClient) or not item:
+            raise HomeAssistantError("Select a current Google account client")
+        mac = normalize_mac(item.get("mac_address"))
+        if not mac or sum(normalize_mac(c.get("mac_address")) == mac for c in network["clients"].values()) != 1:
+            raise HomeAssistantError("A unique exact Google client MAC is required")
+        name = item.get("google_name", item.get("name", ""))
+        if expected_name is not None and (name, mac) != (expected_name, normalize_mac(expected_mac)):
+            raise HomeAssistantError("The Google name or MAC changed; refresh the preview")
+        return {"station_id": sid, "google_name": name, "mac_address": mac}
+
+    def is_accepted(self, nid, sid, name, mac):
+        decision = self.network(nid).get("accepted", {}).get(sid, {})
+        return bool(normalize_mac(mac) and decision.get("mac_address") == normalize_mac(mac) and decision.get("google_name") == name)
+
+    def accepted_names(self, nid):
+        clients = (self.coordinator.data or {}).get("networks", {}).get(nid, {}).get("clients", {})
+        return [deepcopy(row) for sid, row in self.network(nid).get("accepted", {}).items()
+                if sid in clients and self.is_accepted(nid, sid, clients[sid].get("google_name", clients[sid].get("name", "")), clients[sid].get("mac_address"))]
+
+    def filter_proposals(self, nid, candidates):
+        return [row for row in candidates if not self.is_accepted(nid, row["station_id"], row["google_name"], row["mac_address"])]
+
+    async def async_set_review(self, nid, sid, expected_name, expected_mac, accepted):
+        async with self._station_locks.setdefault((nid, sid), asyncio.Lock()):
+            identity = self._cached_identity(nid, sid, expected_name, expected_mac)
+            if self._pending(nid, sid):
+                raise HomeAssistantError("Verify the unconfirmed name change before changing its review")
+            def update(row):
+                decisions = row.setdefault("accepted", {})
+                if accepted:
+                    decisions[sid] = {**identity, "accepted_at": now_iso()}
+                else:
+                    decisions.pop(sid, None)
+            await self._change(nid, update)
+        return {"state": "accepted" if accepted else "review", **identity}
+
+    def draft(self, nid, sid):
+        return deepcopy(self.network(nid).get("drafts", {}).get(sid))
+
+    async def async_stage_name(self, nid, sid, value):
+        value = google_display_name(value)
+        identity = self._cached_identity(nid, sid)
+        async with self._station_locks.setdefault((nid, sid), asyncio.Lock()):
+            self._cached_identity(nid, sid, identity["google_name"], identity["mac_address"])
+            if self._pending(nid, sid):
+                raise HomeAssistantError("Verify the unconfirmed name change before editing a draft")
+            def update(row):
+                drafts = row.setdefault("drafts", {})
+                if value == identity["google_name"]:
+                    drafts.pop(sid, None)
+                else:
+                    drafts[sid] = {**identity, "new_name": value, "updated_at": now_iso()}
+            await self._change(nid, update)
+
+    async def async_apply_draft(self, nid, sid, context):
+        await self.async_require_manual_admin(context)
+        draft = self.draft(nid, sid)
+        if not draft:
+            raise HomeAssistantError("Edit and review the Google name draft first")
+        return await self.async_rename(nid, sid, draft["google_name"], draft["mac_address"], None,
+                                       new_name=draft["new_name"], direct=True, allow_personalized=True)
 
     @property
     def busy(self):
@@ -128,6 +213,7 @@ class NameSync:
             updated = deepcopy(self._data)
             row = updated.setdefault(nid, {"enabled": False, "history": [], "excluded": []})
             change(row)
+            row["review_revision"] = row.get("review_revision", 0) + 1
             await self._store.async_save(updated)
             self._data = updated
         self.coordinator._publish_name_status(nid)
@@ -147,12 +233,22 @@ class NameSync:
             raise HomeAssistantError("Select a current Google account client")
         return network
 
-    def _proposal(self, nid, sid, expected_name, expected_mac, expected_ha_name, *, allow_personalized=False, automatic=False):
+    def _proposal(self, nid, sid, expected_name, expected_mac, expected_ha_name, *, allow_personalized=False, automatic=False, new_name=None, direct=False):
         network = self._client(nid, sid)
-        candidates, _ = name_proposals(network["clients"], ha_records(self.hass))
-        row = next((r for r in candidates if r["station_id"] == sid), None)
-        if not row or (row["google_name"], row["mac_address"], row["proposed_name"]) != (expected_name, normalize_mac(expected_mac), expected_ha_name):
-            raise HomeAssistantError("The Google name or exact HA MAC match changed; refresh the preview")
+        if automatic and (new_name is not None or direct):
+            raise HomeAssistantError("Custom names require a manual review")
+        if direct:
+            row = {**self._cached_identity(nid, sid, expected_name, expected_mac), "ha_device_id": None,
+                   "proposed_name": google_display_name(new_name), "manual_review_required": True}
+        else:
+            candidates, _ = name_proposals(network["clients"], ha_records(self.hass))
+            row = next((r for r in candidates if r["station_id"] == sid), None)
+            if not row or (row["google_name"], row["mac_address"], row["proposed_name"]) != (expected_name, normalize_mac(expected_mac), expected_ha_name):
+                raise HomeAssistantError("The Google name or exact HA MAC match changed; refresh the preview")
+            if new_name is not None:
+                row = {**row, "proposed_name": google_display_name(new_name)}
+        if automatic and self.is_accepted(nid, sid, row["google_name"], row["mac_address"]):
+            raise HomeAssistantError("The current Google name was accepted; automatic naming cannot replace it")
         if row["manual_review_required"] and (automatic or not allow_personalized):
             raise HomeAssistantError("This name difference requires explicit manual approval; automatic naming cannot replace it")
         if not network["clients"][sid].get("connected"):
@@ -184,6 +280,13 @@ class NameSync:
             record.update(state=state, updated_at=now_iso())
             if observed_name is not None:
                 record["observed_name"] = observed_name
+                if state == "verified" and record.get("custom") and record["kind"] == "rename":
+                    row.setdefault("accepted", {})[record["station_id"]] = {
+                        "station_id": record["station_id"], "google_name": observed_name,
+                        "mac_address": record["mac_address"], "accepted_at": now_iso()}
+                    draft = row.get("drafts", {}).get(record["station_id"], {})
+                    if draft.get("new_name") == record["new_name"] and draft.get("mac_address") == record["mac_address"]:
+                        row["drafts"].pop(record["station_id"], None)
             if pause:
                 row["paused_reason"] = pause
         await self._change(nid, update)
@@ -215,10 +318,10 @@ class NameSync:
             await self._finish(nid, request_id, "rejected" if rejected else "unconfirmed", pause="request_rejected" if rejected else "delivery_or_readback_unconfirmed")
         return deepcopy(next(r for r in self.network(nid)["history"] if r["request_id"] == request_id))
 
-    async def async_rename(self, nid, sid, expected_name, expected_mac, expected_ha_name, *, automatic=False, allow_personalized=False):
+    async def async_rename(self, nid, sid, expected_name, expected_mac, expected_ha_name, *, automatic=False, allow_personalized=False, new_name=None, direct=False):
         async with self._operation(nid, sid) as revision:
             def check():
-                return self._proposal(nid, sid, expected_name, expected_mac, expected_ha_name, allow_personalized=allow_personalized, automatic=automatic)
+                return self._proposal(nid, sid, expected_name, expected_mac, expected_ha_name, allow_personalized=allow_personalized, automatic=automatic, new_name=new_name, direct=direct)
             row = check()
             if self._pending(nid, sid):
                 raise HomeAssistantError("Verify the unconfirmed name change before sending another request")
@@ -239,6 +342,7 @@ class NameSync:
                       "ha_device_id": row["ha_device_id"], "old_name": fresh["name"], "new_name": row["proposed_name"],
                       "restore_automatic": not fresh["raw_name"] or fresh["raw_name"] == fresh["automatic_name"],
                       "state": "unconfirmed", "kind": "rename", "automatic": automatic,
+                      "custom": new_name is not None or direct,
                       "manual_override": row["manual_review_required"] and allow_personalized, "updated_at": now_iso()}
             await self._record(nid, record)
             try:
@@ -316,7 +420,7 @@ class NameSync:
             if not settings.get("enabled") or settings.get("paused_reason") or network.get("reachable") is False:
                 continue
             candidates, _ = name_proposals(network["clients"], ha_records(self.hass))
-            for row in candidates:
+            for row in self.filter_proposals(nid, candidates):
                 if not remaining:
                     return
                 sid = row["station_id"]

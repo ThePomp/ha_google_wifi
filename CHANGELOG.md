@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.16.0 — Editable names and accepted reviews (beta)
+
+- Edit a suggested Google name independently of the exact-MAC HA identity match.
+  Freeze individual and bulk targets and validate printable 1–63 character names.
+- Keep an existing Google name locally. Accepted names stay out of suggestions
+  and automatic work while their Google name and MAC match. Review again from
+  the accepted list; settings are isolated by config entry and Google network.
+- Add native client-device controls: Google name draft, Apply reviewed Google
+  name, Accept current Google name and Review Google name again. Drafting sends
+  no Google request. Applying requires an interactive administrator, a unique MAC,
+  fresh Google identity, durable intent and verified read-back, even without an
+  external HA device match. Protected dashboard overrides keep extra consent.
+- Verified manual custom names become accepted. Unconfirmed writes keep their
+  draft and cannot be accepted, repeated or silently reported complete.
+- Preserve existing IDs, areas, naming opt-ins, limits, history and undo.
+  Update English documentation, EN/PT labels and fictional browser fixtures.
+
+Install the complete update and restart HA to load the new services and text
+platform. This update does not enable automatic naming or send Google commands.
+
 ## 0.15.0 — Review every Google/HA name difference (beta)
 
 - Show every differing valid name with a unique, exact MAC match and one agreed

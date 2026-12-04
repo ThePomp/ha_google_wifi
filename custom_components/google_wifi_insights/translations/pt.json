@@ -460,6 +460,20 @@
       },
       "refresh_metrics": {
         "name": "Atualizar métricas Google"
+      },
+      "apply_google_name": {
+        "name": "Aplicar nome Google revisto"
+      },
+      "accept_google_name": {
+        "name": "Aceitar nome Google atual"
+      },
+      "review_google_name": {
+        "name": "Voltar a rever nome Google"
+      }
+    },
+    "text": {
+      "google_name_draft": {
+        "name": "Rascunho do nome Google"
       }
     }
   }

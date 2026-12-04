@@ -1,6 +1,6 @@
 # Google client name review and optional automatic naming
 
-Version 0.15.0 proposes every valid Google label different from its exact-MAC
+Version 0.16.0 proposes every valid Google label different from its exact-MAC
 Home Assistant match in **Google WiFi → Management → Review device names**.
 Personalized labels require additional manual approval before replacement.
 Optional automatic naming starts disabled and must be enabled explicitly for
@@ -28,6 +28,60 @@ A suggestion requires all of the following:
   conservative integration limit, not a documented Google API limit.
 
 Use **Apply name in Google** to review and confirm one suggestion.
+
+## Edit a suggestion or keep the current name
+
+From 0.16.0, edit **Name to apply in Google** before using **Apply name in Google**,
+**Rename selected** or **Rename all eligible**. The preview freezes the exact name
+you chose. The original HA match is validated separately and its HA name remains
+unchanged. Empty, overly long, control/invisible-character names are rejected.
+Drafts retain their scope and survive ordinary page updates or refreshes while
+the original Google/MAC/HA preview still matches. They are browser-local until
+you confirm a name change.
+
+Use **Keep current Google name** to accept the current label without contacting
+Google. The decision is stored in HA for that config entry, network, station,
+exact unique MAC and Google name. The device stays out of suggestions and
+automatic work across polls and reloads while that name and MAC remain the same.
+Changing only its matched HA name does not discard an explicit accepted decision.
+A changed Google name or MAC invalidates the suppression and may show a new
+suggestion. Accepting does not rename or remove any device, change its area,
+enable automatic naming, or conceal unresolved Google writes.
+
+Open **Accepted Google names** and choose **Review name again** to restore review.
+This changes only the local decision. If automatic naming was already enabled,
+normal automatic work may consider the restored device; no setting is enabled by
+the review action itself. Both actions work with cached identities during an
+outage and require an interactive administrator. A verified manual custom name
+is also accepted, so the chosen label does not immediately generate another HA
+name suggestion. Rejected/unconfirmed writes create no acceptance.
+
+## Rename later from the HA device page
+
+Open the **Google WiFi client device** in **Settings → Devices & services → Devices**,
+or use **Open device name controls** on a suggestion or accepted name. Under its
+configuration controls:
+
+1. Edit and save **Google name draft**. Its attributes distinguish the current
+   Google name from a pending draft. This stores only a local draft in HA.
+2. Review that value and the current Google name, then press **Apply reviewed
+   Google name** to explicitly approve the displayed replacement, including an
+   existing personalized label. Both steps require an interactive administrator.
+3. Use **Accept current Google name** to keep a label out of suggestions, or
+   **Review Google name again** to remove that decision.
+
+These entities belong to the Google WiFi integration's device, which is separate
+from an exact-MAC match owned by Shelly, MQTT or another integration. Native manual
+renaming also works for clients with no external HA match. It still requires a
+currently connected cloud client with an exact unique MAC and a fresh Google
+identity matching the stored draft. A changed identity, outage, unresolved intent
+or invalid name blocks the write. It never writes merely because HA starts,
+reloads, polls, or restores a draft. Saving the current Google name clears a draft.
+No native name control enables automatic naming. The existing verified history,
+uncertainty, read-back and undo rules below apply to these manual writes too.
+An uncertain or rejected result raises a visible HA action error instead of
+claiming success. The draft stays available with `name_change_status`; resolve
+an unconfirmed write in **Management → Recent name changes** before sending again.
 
 Generic labels and verified Shelly factory labels are distinguished from
 personalized labels. A Shelly classification requires HA manufacturer/model
@@ -156,7 +210,8 @@ an unattended automation cannot enable this feature or apply a manual rename.
 | --- | --- | --- |
 | `google_wifi_insights.set_name_sync` | `entity_id`, `enabled` | Use any verified entity in the intended network. Enable/resume explicitly; disable also works while the network is unavailable and from HA automations. |
 | `google_wifi_insights.set_name_concurrency` | Network `entity_id`, integer `max_concurrent` | Save a local 1–10 limit, default three, for this network. No Google request and no change to automatic naming. Works during outages. |
-| `google_wifi_insights.rename_client` | Client `entity_id`, `expected_google_name`, `expected_mac`, `expected_ha_name` | Apply an unchanged proposal returned by `get_management`; no arbitrary replacement name. |
+| `google_wifi_insights.rename_client` | Client `entity_id`, `expected_google_name`, `expected_mac`, `expected_ha_name`; optional `new_name` | Apply the reviewed HA target or a validated custom name. The original exact-MAC HA name remains independently checked. |
+| `google_wifi_insights.set_name_review` | Client `entity_id`, `expected_google_name`, `expected_mac`, boolean `accepted` | Accept the current name or restore review locally, including during outages. Interactive administrator required; no Google request. |
 | `google_wifi_insights.verify_name` | Network member `entity_id`, history `request_id` | Fresh read only, scoped to that network. Never repeats a write. |
 | `google_wifi_insights.undo_name` | Network member `entity_id`, history `request_id` | Undo the latest verified rename after fresh identity checks. |
 
@@ -164,7 +219,8 @@ The response includes the management view and `name_result` for an individual
 operation. Protected rows additionally require `allow_personalized: true`.
 Each proposal includes `name_kind`, `automatic_eligible` and
 `manual_review_required`; `rename.all_name_differences` advertises the new review
-behavior. `rename.history` contains private intent/verification records;
+behavior. `rename.editable_names` and `review_acceptance` advertise the new controls;
+`accepted_names` contains currently matching local decisions. `rename.history` contains private intent/verification records;
 `rename.provider_state` is `not_tested` before a request. `rename.state` describes
 the source of the implemented schema, not proof that the backend accepts it for
 your account. Compact `name_sync` status on network diagnostic attributes records
@@ -175,7 +231,7 @@ history to Recorder.
 
 The local HA store `google_wifi_insights.<entry_id>.names` contains network and
 station IDs, MAC addresses, matched HA device IDs, original/requested/observed
-names, exclusions and verification state. It is included in HA configuration
+names, local drafts, accepted decisions, exclusions and verification state. It is included in HA configuration
 backups and deleted when that integration entry is removed. It is not a Google
 credential store. Authenticated administrator management responses contain this
 private data; shareable integration diagnostics omit it. No names or requests

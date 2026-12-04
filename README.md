@@ -4,10 +4,15 @@ Google/Nest WiFi custom integration for Home Assistant: network overview, client
 association map, usage history, available Google controls and local Shelly RSSI.
 It can coexist with Home Assistant's official `google_wifi` integration.
 
-**Beta 0.15.0.** This repository is `spkon/ha_google_wifi`. The project is public and licensed under MIT. It is an
+**Beta 0.16.0.** This repository is `spkon/ha_google_wifi`. The project is public and licensed under MIT. It is an
 unofficial community integration, not maintained by Google or Home Assistant.
 
 [Support development on Buy Me a Coffee](https://buymeacoffee.com/spkon)
+
+Review every exact-MAC name difference, edit the suggested Google name, or keep
+the existing name out of future suggestions. Each Google WiFi client device page
+also has a name draft and an explicit apply button. Automatic naming stays opt-in;
+reviewing or manually applying a name does not enable it. [Name controls](docs/NAME_SYNC.md).
 
 ## Install with HACS
 
