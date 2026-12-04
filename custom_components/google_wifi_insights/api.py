@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 import time
 from collections.abc import Callable
 from urllib.parse import quote
@@ -23,21 +25,29 @@ AUTH_URL = "https://android.clients.google.com/auth"
 CLOUD_URL = "https://googlehomefoyer-pa.googleapis.com/v2/"
 CLIENT_SIGNATURE = "24bb24c05e47e0aefa68a58a766179d9b613a600"
 MAX_RESPONSE = 4 * 1024 * 1024
+MAX_ERROR_RESPONSE = 16 * 1024
+PROVIDER_ERROR_STATUSES = {"INVALID_ARGUMENT", "UNAUTHENTICATED", "PERMISSION_DENIED", "NOT_FOUND",
+                           "ALREADY_EXISTS", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE",
+                           "RESOURCE_EXHAUSTED", "UNAVAILABLE", "INTERNAL", "DEADLINE_EXCEEDED", "UNKNOWN"}
 
 
 class ApiError(Exception):
     """A sanitized communication failure."""
 
-    def __init__(self, message, status=None):
+    def __init__(self, message, status=None, *, provider_status=None, reason=None):
         super().__init__(message)
         self.status = status
+        self.provider_status = provider_status if isinstance(provider_status, str) and provider_status in PROVIDER_ERROR_STATUSES else None
+        self.reason = reason or {400: "invalid_argument", 401: "authentication_rejected", 403: "permission_denied",
+                                 404: "client_not_found", 409: "conflict", 429: "rate_limited"}.get(status,
+                                 "google_unavailable" if status is not None and status >= 500 else "request_rejected" if status is not None and 400 <= status < 500 else "delivery_unconfirmed")
 
 
 class AuthError(ApiError):
     """Google authentication was rejected."""
 
-    def __init__(self, message="Google rejected authentication", reason="invalid_auth"):
-        super().__init__(message)
+    def __init__(self, message="Google rejected authentication", reason="invalid_auth", *, status=None):
+        super().__init__(message, status)
         self.reason = reason if reason in {"invalid_auth", "google_challenge"} else "invalid_auth"
 
 
@@ -52,8 +62,8 @@ class NoNetworksError(ApiError):
 class RateLimitError(ApiError):
     """Back off polling when Google throttles requests."""
 
-    def __init__(self, retry_after=300):
-        super().__init__("Google rate limit")
+    def __init__(self, retry_after=300, *, status=None):
+        super().__init__("Google rate limit", status=status, reason="rate_limited")
         self.retry_after = retry_after
 
 
@@ -110,7 +120,7 @@ def google_auth(
             )
             if response.status_code == 429:
                 retry = response.headers.get("Retry-After", "300")
-                raise RateLimitError(min(max(int(retry), 60), 3600) if retry.isdigit() else 300)
+                raise RateLimitError(min(max(int(retry), 60), 3600) if retry.isdigit() else 300, status=429)
             if response.status_code >= 500:
                 raise AuthServiceError("Google authentication service unavailable")
             if response.status_code not in (200, 401, 403):
@@ -146,6 +156,38 @@ async def _single_attempt(request, handler):
         raise ApiError("Network request failed; delivery of a write is unconfirmed") from None
 
 
+async def _provider_error_details(response):
+    """Keep only fixed error codes; provider messages may contain private values."""
+    try:
+        body = bytearray()
+        async for chunk in response.content.iter_chunked(4096):
+            body.extend(chunk)
+            if len(body) > MAX_ERROR_RESPONSE:
+                return {}
+        payload = json.loads(body)
+        error = payload.get("error") if isinstance(payload, dict) else None
+        if not isinstance(error, dict):
+            return {}
+        canonical = error.get("status")
+        result = {"provider_status": canonical} if isinstance(canonical, str) and canonical in PROVIDER_ERROR_STATUSES else {}
+        # Convert a recognized name-length complaint to a fixed code. Never save
+        # raw descriptions, field values, tokens, response bodies or URLs.
+        messages = [error.get("message", "")]
+        details = error.get("details")
+        for detail in details if isinstance(details, list) else []:
+            violations = detail.get("fieldViolations") if isinstance(detail, dict) else None
+            for violation in violations if isinstance(violations, list) else []:
+                if isinstance(violation, dict) and violation.get("field") == "name":
+                    messages.append("name " + str(violation.get("description", "")))
+        if response.status == 400 and any(isinstance(message, str) and re.search(r"\bname\b", message, re.I)
+                                         and re.search(r"\b(?:too long|maximum|max|at most|exceeds|longer)\b", message, re.I)
+                                         for message in messages):
+            result["reason"] = "name_too_long"
+        return result
+    except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
+        return {}
+
+
 async def json_request(session, method, url, headers=None, payload=None, *, single_attempt=False) -> dict:
     """Never follow redirects with credentials or log response bodies."""
     try:
@@ -161,12 +203,13 @@ async def json_request(session, method, url, headers=None, payload=None, *, sing
             if response.status == 429:
                 retry = response.headers.get("Retry-After", "300")
                 raise RateLimitError(
-                    min(max(int(retry), 60), 3600) if retry.isdigit() else 300
+                    min(max(int(retry), 60), 3600) if retry.isdigit() else 300, status=429
                 )
             if response.status == 401:
-                raise AuthError("Google token expired or rejected")
+                raise AuthError("Google token expired or rejected", status=401)
             if not 200 <= response.status < 300:
-                raise ApiError(f"Google endpoint returned HTTP {response.status}", response.status)
+                raise ApiError(f"Google endpoint returned HTTP {response.status}", response.status,
+                               **await _provider_error_details(response))
             if response.content_length and response.content_length > MAX_RESPONSE:
                 raise ApiError("Response too large")
             body = bytearray()
@@ -174,8 +217,6 @@ async def json_request(session, method, url, headers=None, payload=None, *, sing
                 body.extend(chunk)
                 if len(body) > MAX_RESPONSE:
                     raise ApiError("Response too large")
-            import json
-
             result = json.loads(body) if body else {}
             if not isinstance(result, dict):
                 raise ApiError("Unexpected response format")

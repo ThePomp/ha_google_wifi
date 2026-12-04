@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.16.1 — Name validation and actionable rejection feedback (beta)
+
+- Correct the client-label limit from 63 to 32 UTF-16 units, matching Google's
+  Android validation. Show the length before submission and keep long HA labels
+  reviewable for a shorter manual target without silently truncating them.
+- Explain rejected/unconfirmed names individually in batch results, immediate
+  feedback and recent history. Retain safe HTTP/Google codes and the failed stage
+  for new attempts. Clearly label older records whose details were never saved.
+- Distinguish an explicit 401/429 refusal from an accepted write whose read-back
+  fails. Preserve single-attempt delivery, verification and all naming opt-ins.
+- Add boundary, error-body privacy, failure-stage and EN/PT feedback regressions.
+
+The complete backend update requires an HA restart. The frontend is compatible
+with 0.16.0 and can display legacy history and prevent overlength submissions
+without restarting HA. It cannot reconstruct missing historical HTTP details.
+
 ## 0.16.0 — Editable names and accepted reviews (beta)
 
 - Edit a suggested Google name independently of the exact-MAC HA identity match.

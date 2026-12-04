@@ -13,6 +13,7 @@ from .api import ApiError, CloudClient, RateLimitError
 from .const import DOMAIN
 from .identity import ha_records, normalize_mac
 from .management import name_proposals
+from .name_rules import GOOGLE_NAME_MAX_LENGTH, valid_google_name
 from .operations import now_iso
 
 AUTO_INTERVAL = 300
@@ -25,10 +26,10 @@ MAX_CONCURRENT_NAMES = 10
 def google_display_name(value):
     """Validate the exact manual target before creating an intent or cloud call."""
     if not isinstance(value, str) or any(not char.isprintable() for char in value):
-        raise HomeAssistantError("Google names must contain 1 to 63 printable characters")
+        raise HomeAssistantError("Google names must contain 1 to 32 printable characters (UTF-16 units)")
     value = value.strip()
-    if not 1 <= len(value) <= 63:
-        raise HomeAssistantError("Google names must contain 1 to 63 printable characters")
+    if not valid_google_name(value):
+        raise HomeAssistantError("Google names must contain 1 to 32 printable characters (UTF-16 units)")
     return value
 
 
@@ -78,6 +79,7 @@ class NameSync:
         history = self.network(nid).get("history", [])
         return {**self.summary(nid), "writable": True, "concurrency_configurable": True, "all_name_differences": True,
                 "editable_names": True, "review_acceptance": True,
+                "name_max_length": GOOGLE_NAME_MAX_LENGTH,
                 "concurrency_min": 1, "concurrency_max": MAX_CONCURRENT_NAMES, "state": "schema_verified_android_client",
                 "provider_state": history[-1]["state"] if history else "not_tested",
                 "history": deepcopy(self.network(nid).get("history", [])[-20:]),
@@ -254,8 +256,8 @@ class NameSync:
         if not network["clients"][sid].get("connected"):
             raise HomeAssistantError("The selected client must be connected")
         name = row["proposed_name"]
-        if not 1 <= len(name) <= 63 or any(ord(c) < 32 or ord(c) == 127 for c in name):
-            raise HomeAssistantError("Automatic names must contain 1 to 63 characters without control characters")
+        if not valid_google_name(name):
+            raise HomeAssistantError("Google names must contain 1 to 32 printable characters (UTF-16 units); edit the suggested name before applying")
         return row
 
     def _pending(self, nid, sid):
@@ -274,10 +276,14 @@ class NameSync:
                 row["excluded"] = list(set(row.get("excluded", [])) | {record["station_id"]})
         await self._change(nid, update)
 
-    async def _finish(self, nid, request_id, state, *, pause=None, observed_name=None):
+    async def _finish(self, nid, request_id, state, *, pause=None, observed_name=None, failure=None):
         def update(row):
             record = next(r for r in row["history"] if r["request_id"] == request_id)
             record.update(state=state, updated_at=now_iso())
+            if failure is not None:
+                record["failure"] = failure
+            elif state == "verified":
+                record.pop("failure", None)
             if observed_name is not None:
                 record["observed_name"] = observed_name
                 if state == "verified" and record.get("custom") and record["kind"] == "rename":
@@ -306,7 +312,8 @@ class NameSync:
                 restore_automatic and (not fresh["raw_name"] or fresh["name"] == fresh["automatic_name"] or fresh["name"] == record["new_name"]))
             if fresh["mac"] != record["mac_address"] or not matches:
                 self._failed(nid)
-                await self._finish(nid, request_id, "unconfirmed", pause="readback_mismatch")
+                await self._finish(nid, request_id, "unconfirmed", pause="readback_mismatch",
+                                   failure={"reason": "readback_mismatch", "stage": "readback"})
             else:
                 await self._finish(nid, request_id, "verified", observed_name=fresh["name"])
                 self.coordinator._publish_verified_name(nid, sid, fresh["name"])
@@ -315,7 +322,15 @@ class NameSync:
                 return deepcopy(record)
             self._failed(nid, error)
             rejected = not acknowledged and isinstance(error, ApiError) and error.status is not None and 400 <= error.status < 500
-            await self._finish(nid, request_id, "rejected" if rejected else "unconfirmed", pause="request_rejected" if rejected else "delivery_or_readback_unconfirmed")
+            failure = {"reason": "readback_unavailable" if acknowledged else getattr(error, "reason", None) or "delivery_unconfirmed",
+                       "stage": "readback" if acknowledged else "write"}
+            if isinstance(error, ApiError):
+                if error.status is not None:
+                    failure["http_status"] = error.status
+                if error.provider_status:
+                    failure["provider_status"] = error.provider_status
+            await self._finish(nid, request_id, "rejected" if rejected else "unconfirmed",
+                               pause="request_rejected" if rejected else "delivery_or_readback_unconfirmed", failure=failure)
         return deepcopy(next(r for r in self.network(nid)["history"] if r["request_id"] == request_id))
 
     async def async_rename(self, nid, sid, expected_name, expected_mac, expected_ha_name, *, automatic=False, allow_personalized=False, new_name=None, direct=False):
@@ -425,7 +440,7 @@ class NameSync:
                     return
                 sid = row["station_id"]
                 attempted = any(r["station_id"] == sid and r["state"] != "cancelled" for r in settings.get("history", []))
-                if not row["automatic_eligible"] or sid in settings.get("excluded", []) or attempted or not network["clients"][sid].get("connected") or len(row["proposed_name"]) > 63:
+                if not row["automatic_eligible"] or sid in settings.get("excluded", []) or attempted or not network["clients"][sid].get("connected") or not valid_google_name(row["proposed_name"]):
                     continue
                 remaining -= 1
                 try:

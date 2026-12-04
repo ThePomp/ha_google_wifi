@@ -122,3 +122,10 @@ text/button services, admin contexts, reload persistence, stale/ambiguous MACs,
 uncertain writes and outage behavior are exercised by `tests/test_name_controls.py`
 in the isolated real-HA test environment; the browser fixture does not simulate
 Home Assistant's device-configuration editor or prove a real Google write.
+
+
+Version 0.16.1 adds regressions for 32/33-unit ASCII and 16/17-emoji names,
+untruncated long HA suggestions, per-item EN/PT refusal reasons, legacy records
+without stored details, bounded malformed provider error bodies, fixed-code
+privacy, and write-versus-read-back failure classification. These tests use
+fictional providers or loopback HTTP; they do not replay household name writes.

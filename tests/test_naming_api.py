@@ -135,3 +135,61 @@ async def test_path_ids_are_encoded_and_names_never_enter_urls(monkeypatch):
     await client.set_station_name("home/other", "client?other", "Example phone")
     assert request.call_args.args == ("PUT", "groups/home%2Fother/stations/client%3Fother/stationName?prettyPrint=false", {"name": "Example phone"})
     assert request.call_args.kwargs == {"retry_auth": False}
+
+
+@pytest.mark.parametrize("status,body,canonical,reason", [
+    (400, {"error": {"status": "INVALID_ARGUMENT", "message": "Name is too long: private example value"}}, "INVALID_ARGUMENT", "name_too_long"),
+    (400, {"error": {"status": "INVALID_ARGUMENT", "details": [{"fieldViolations": [{"field": "name", "description": "Maximum length is 32"}]}]}}, "INVALID_ARGUMENT", "name_too_long"),
+    (400, {"error": {"status": "INVALID_ARGUMENT", "message": "A private value was refused"}}, "INVALID_ARGUMENT", "invalid_argument"),
+    (403, {"error": {"status": "PERMISSION_DENIED", "message": "private account information"}}, "PERMISSION_DENIED", "permission_denied"),
+    (503, {"error": {"status": "UNAVAILABLE"}}, "UNAVAILABLE", "google_unavailable"),
+    (400, {"error": {"status": {"private": "unexpected"}, "details": "unexpected"}}, None, "invalid_argument"),
+    (400, {"error": "unexpected"}, None, "invalid_argument"),
+])
+async def test_naming_errors_preserve_only_allowlisted_details(monkeypatch, status, body, canonical, reason):
+    attempts = []
+
+    async def handler(request):
+        attempts.append(request.method)
+        return web.json_response(body, status=status)
+
+    app = web.Application()
+    app.router.add_route("*", "/{path:.*}", handler)
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        client = await client_for(server, session, monkeypatch)
+        with pytest.raises(api.ApiError) as caught:
+            await client.set_station_name("home", "client", "Example phone")
+        error = caught.value
+        assert error.status == status and error.reason == reason and error.provider_status == canonical
+        assert "private" not in str(error) and "private" not in repr(vars(error))
+        assert attempts == ["PUT"]
+
+
+@pytest.mark.parametrize("body", ["<html>private response</html>", "x" * (api.MAX_ERROR_RESPONSE + 1)])
+async def test_invalid_or_oversized_error_bodies_never_enter_the_error(monkeypatch, body):
+    async def handler(request):
+        return web.Response(text=body, status=400)
+
+    app = web.Application()
+    app.router.add_route("*", "/{path:.*}", handler)
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        client = await client_for(server, session, monkeypatch)
+        with pytest.raises(api.ApiError) as caught:
+            await client.set_station_name("home", "client", "Example phone")
+        assert caught.value.status == 400 and caught.value.reason == "invalid_argument"
+        assert caught.value.provider_status is None and "private" not in str(caught.value)
+
+
+async def test_http_rate_limit_is_distinct_from_a_local_backoff(monkeypatch):
+    async def handler(request):
+        return web.Response(status=429, headers={"Retry-After": "120"})
+
+    app = web.Application()
+    app.router.add_route("*", "/{path:.*}", handler)
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        client = await client_for(server, session, monkeypatch)
+        with pytest.raises(api.RateLimitError) as caught:
+            await client.set_station_name("home", "client", "Example phone")
+        assert caught.value.status == 429 and caught.value.reason == "rate_limited"
+        assert caught.value.retry_after == 120
+        assert api.RateLimitError(120).status is None

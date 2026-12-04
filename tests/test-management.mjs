@@ -292,6 +292,62 @@ function batchEnvironment(handler,{count=3,concurrency=1}={}){
 }
 function selectName(root,index){const check=root.querySelectorAll('input[data-name-select]')[index];assert.ok(check);check.click();return check;}
 
+test('names over the Google limit remain editable but cannot be sent individually or in a batch',async()=>{
+ const {root,card,calls}=editableEnvironment();await settle();
+ const input=root.querySelector('input[data-name-draft]');assert.equal(input.maxLength,32);
+ for(const value of ['x'.repeat(33),'😀'.repeat(17)]){
+  input.value=value;input.dispatchEvent(new input.ownerDocument.defaultView.Event('input'));
+  assert.match(root.textContent,/32-character limit/);assert.equal(input.getAttribute('aria-invalid'),'true');
+  assert.equal(card._eligibleNames().length,0);assert.equal(click(root,'Rename all eligible').disabled,true);
+  click(root,'Apply name in Google');assert.equal(root.querySelector('.confirmation'),null);
+ }
+ assert.equal(calls.some(c=>c.service==='rename_client'),false);
+ input.value='x'.repeat(32);input.dispatchEvent(new input.ownerDocument.defaultView.Event('input'));
+ assert.equal(input.getAttribute('aria-invalid'),'false');assert.equal(card._eligibleNames().length,1);
+ input.value='😀'.repeat(16);input.dispatchEvent(new input.ownerDocument.defaultView.Event('input'));
+ assert.equal(input.getAttribute('aria-invalid'),'false');assert.equal(card._eligibleNames().length,1);
+ assert.equal(calls.some(c=>c.service==='set_name_sync'),false);
+});
+
+test('an oversized original HA suggestion shows its limit immediately without truncating it',async()=>{
+ const candidate={station_id:'client',entity_id:'sensor.client',google_name:'Unnamed device',proposed_name:'A fictional hallway entrance light switch',mac_address:'02:00:00:00:00:01'};
+ const {root,hass,card,calls}=environment(()=>({...data(),name_candidates:[candidate],rename:{writable:true,editable_names:true,enabled:false}}));
+ hass.states['sensor.client']={state:'Example point',attributes:{google_name:candidate.google_name}};card.hass={...hass};await settle();
+ assert.equal(root.querySelector('input[data-name-draft]').value,candidate.proposed_name);
+ assert.match(root.textContent,/32-character limit/);assert.equal(card._eligibleNames().length,0);
+ assert.equal(calls.length,1);
+});
+
+test('each rejected batch item explains the refusal and the HTTP code without replaying it',async()=>{
+ const {root,card,calls,hass}=batchEnvironment(({record})=>({...record,state:'rejected',failure:{reason:'permission_denied',http_status:403,provider_status:'PERMISSION_DENIED'}}));
+ await settle();click(root,'Rename all eligible');click(root,'Confirm request');await settle();
+ assert.match(root.textContent,/Google refused permission/);assert.match(root.textContent,/HTTP 403 · PERMISSION_DENIED/);
+ assert.equal(calls.filter(c=>c.service==='rename_client').length,1);assert.equal(card._data.rename.enabled,false);
+ hass.language='pt';card.hass={...hass};await settle();assert.match(root.textContent,/A Google recusou a permissão/);
+ assert.equal(calls.filter(c=>c.service==='rename_client').length,1);
+});
+
+test('individual rejections retain their reason through state updates',async()=>{
+ const {root,card,calls,hass}=batchEnvironment(({record})=>({...record,state:'rejected',failure:{reason:'invalid_argument',http_status:400,provider_status:'INVALID_ARGUMENT'}}));
+ await settle();click(root,'Apply name in Google');click(root,'Confirm request');await settle();
+ assert.match(root.querySelector('p[role=status]').textContent,/Google refused the supplied value/);
+ for(let i=0;i<5;i++)card.hass={...hass};
+ assert.match(root.textContent,/HTTP 400 · INVALID_ARGUMENT/);assert.equal(calls.filter(c=>c.service==='rename_client').length,1);
+});
+
+test('older rejections disclose the missing details and detect overlength targets',async()=>{
+ const d=data();d.rename={writable:true,enabled:false,history:[{request_id:'older',old_name:'Unnamed device',new_name:'A fictional hallway entrance light switch',station_id:'client',state:'rejected'}]};
+ const {root,calls}=environment(()=>d);await settle();
+ assert.match(root.textContent,/error details were not saved/);assert.match(root.textContent,/32-character limit/);
+ assert.equal(calls.length,1);assert.doesNotMatch(root.textContent,/HTTP 400/);
+});
+
+test('provider payloads are not rendered as error messages or markup',async()=>{
+ const {root}=batchEnvironment(({record})=>({...record,state:'rejected',failure:{reason:'<img src=x>',http_status:'private',provider_status:'private response'}}));
+ await settle();click(root,'Rename all eligible');click(root,'Confirm request');await settle();
+ assert.doesNotMatch(root.textContent,/private response|<img src=x>/);assert.equal(root.querySelector('img'),null);
+});
+
 test('one-time renaming sends only selected frozen proposals after a list confirmation',async()=>{
  const {root,calls,card,hass}=batchEnvironment();await settle();
  assert.equal(click(root,'Rename selected').disabled,true);assert.equal(calls.length,1);

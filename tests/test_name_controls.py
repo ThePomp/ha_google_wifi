@@ -39,7 +39,7 @@ async def test_custom_target_is_independent_of_ha_identity_and_is_accepted_after
     assert await real_hass.config_entries.async_unload(entry.entry_id)
 
 
-@pytest.mark.parametrize("value", ["", "   ", "x" * 64, "Bad\nname", "Bad\x7fname", "Bad\u200bname"])
+@pytest.mark.parametrize("value", ["", "   ", "x" * 33, "\U0001f600" * 17, "Bad\nname", "\tname", "Bad\x7fname", "Bad\u200bname"])
 async def test_invalid_custom_names_never_read_or_write_google(real_hass, monkeypatch, value):
     entry, _, identity, writer, _, _ = await setup_names(real_hass, monkeypatch)
     with pytest.raises(HomeAssistantError, match="printable"):
@@ -47,6 +47,16 @@ async def test_invalid_custom_names_never_read_or_write_google(real_hass, monkey
     identity.assert_not_awaited()
     writer.assert_not_awaited()
     assert not entry.runtime_data.names.network("home").get("accepted")
+    assert await real_hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("value", ["x" * 32, "\U0001f600" * 16])
+async def test_exact_google_length_boundary_is_accepted_without_changing_the_target(real_hass, monkeypatch, value):
+    entry, provider, _, writer, _, _ = await setup_names(real_hass, monkeypatch)
+    result = await call(real_hass, "rename_client", preview(real_hass, new_name=value), admin(real_hass))
+    assert result["name_result"]["state"] == "verified"
+    assert provider["name"] == value and writer.call_count == 1
+    assert carrier(real_hass, "client", "google_name_draft").attributes["max"] == 32
     assert await real_hass.config_entries.async_unload(entry.entry_id)
 
 

@@ -147,6 +147,39 @@ async def test_verify_uncertain_write_is_read_only_and_undo_preserves_subsequent
     assert await real_hass.config_entries.async_unload(entry.entry_id)
 
 
+@pytest.mark.parametrize("failure,status,stage,state", [
+    ("permission_denied", 403, "write", "rejected"),
+    ("name_too_long", 400, "write", "rejected"),
+    ("rate_limited", 429, "write", "rejected"),
+    ("authentication_rejected", 401, "write", "rejected"),
+    ("google_unavailable", 503, "write", "unconfirmed"),
+    ("permission_denied", 403, "readback", "unconfirmed"),
+])
+async def test_name_failure_keeps_safe_reason_and_stage_without_replaying(real_hass, monkeypatch, failure, status, stage, state):
+    from custom_components.google_wifi_insights.api import ApiError
+
+    entry, provider, identity, writer, _, _ = await setup_names(real_hass, monkeypatch)
+    error = ApiError("Sensitive provider text must never be saved", status=status, reason=failure, provider_status="PERMISSION_DENIED")
+    if stage == "write":
+        writer.side_effect = error
+    else:
+        identity.side_effect = [dict(provider), error]
+    result = await rename(entry)
+    assert result["state"] == state
+    assert result["failure"] == {"reason": "readback_unavailable" if stage == "readback" else failure,
+                                 "stage": stage, "http_status": status, "provider_status": "PERMISSION_DENIED"}
+    path = Path(real_hass.config.path(".storage", f"google_wifi_insights.{entry.entry_id}.names"))
+    assert "Sensitive provider text" not in path.read_text(encoding="utf-8")
+    assert entry.runtime_data.names.response("home")["history"][-1]["failure"] == result["failure"]
+    assert writer.call_count == 1 and entry.runtime_data.names.summary("home")["enabled"] is False
+    if stage == "readback":
+        identity.side_effect = lambda *args: dict(provider)
+        verified = await entry.runtime_data.names.async_verify("home", result["request_id"])
+        assert verified["state"] == "verified" and "failure" not in verified
+        assert writer.call_count == 1
+    assert await real_hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_unconfirmed_undo_does_not_inherit_a_previous_verified_observation(real_hass, monkeypatch):
     from custom_components.google_wifi_insights.api import ApiError
 

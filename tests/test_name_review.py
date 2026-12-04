@@ -52,9 +52,17 @@ def test_a_default_ha_name_is_reviewable_but_never_an_automatic_target(target):
 
 
 def test_equal_labels_and_invalid_targets_do_not_create_actions():
-    for target, reason in [("My Google name", "already_matches"), (" ", "unsuitable_ha_name"), ("x" * 64, "unsuitable_ha_name"), ("Bad\x7fname", "unsuitable_ha_name")]:
+    for target, reason in [("My Google name", "already_matches"), (" ", "unsuitable_ha_name"), ("Bad\x7fname", "unsuitable_ha_name")]:
         rows, skipped = name_proposals({"station": {"google_name": "My Google name", "mac_address": MAC}}, [record(name=target)])
         assert not rows and skipped == {reason: 1}
+
+
+def test_long_ha_names_stay_reviewable_for_a_shorter_edited_google_label():
+    target = "Fictional hallway entrance switch with a long HA name"
+    rows, skipped = name_proposals({"station": {"google_name": "Unnamed Device", "mac_address": MAC}}, [record(name=target)])
+    assert not skipped and rows[0]["proposed_name"] == target
+    assert rows[0]["automatic_eligible"] is False
+    assert rows[0]["manual_review_required"] is False
 
 
 async def personalized_setup(hass, monkeypatch):

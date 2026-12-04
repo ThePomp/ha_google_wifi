@@ -22,7 +22,7 @@ A suggestion requires all of the following:
   including case and punctuation; equal labels produce no suggestion.
 - One Google station for that MAC in the selected network, and an exact MAC
   match with one agreed HA device name. IP-only and ambiguous matches are skipped.
-- A name containing 1–63 characters without control characters. Sending a change
+- A name containing 1–32 printable UTF-16 units (matching Google's Android client). Sending a change
   additionally requires a currently connected client and available cloud network.
   The length restriction is a
   conservative integration limit, not a documented Google API limit.
@@ -269,3 +269,33 @@ Release validation uses an isolated HA, loopback API fixtures and a fictional
 browser demo. No new live Google-account rename trial was performed for this
 release, and no household HA was changed or restarted. Compatibility remains
 beta; actual success is reported only after runtime Google read-back.
+
+
+## Name limits and rejected requests (0.16.1)
+
+Google's archived Android client validates client labels against the integer
+resource `client_device_name_max_length = 32` in
+`InputValidation.validateClientDeviceName`. It uses Java `String.length`, so an
+emoji outside the BMP counts as two UTF-16 units. This is a client-device label
+limit, separate from the Wi-Fi network name (SSID). The artifact fingerprint
+above identifies the inspected Google-signed reference; an unofficial backend
+may impose additional restrictions.
+
+The dashboard, native text control and naming service now enforce this bound
+before creating an intent or sending a name write. There is no silent truncation.
+Longer matching HA names remain in review so an administrator can edit a shorter
+Google label without renaming the HA device. They are never automatic targets.
+
+Each rejected or unconfirmed result now shows a reason in the batch, immediate
+feedback and recent history. New attempts retain the HTTP status, an allowlisted
+Google canonical code when supplied, a fixed reason code and the write/read-back
+stage. Provider bodies and free-form messages are bounded, reduced to fixed codes
+and discarded; credentials and provider-supplied values are not saved as errors.
+For example, `HTTP 403 · PERMISSION_DENIED` explains an account permission refusal,
+while a read-back failure after HTTP success remains **Unconfirmed**. A later
+successful read-only verification clears the previous failure details.
+
+Older records contain no exact Google error details. The panel says so and may
+also identify an overlength target from the stored proposed name. It never
+invents the old HTTP status or resends a request to recover an error message.
+Automatic naming remains disabled unless explicitly enabled by an administrator.

@@ -12,6 +12,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .identity import ha_records, identity_index, normalize_mac
+from .name_rules import valid_google_name
 
 
 def location_label(value):
@@ -79,19 +80,20 @@ def name_proposals(clients, records):
             skipped["ambiguous_mac_match"] += 1
             continue
         proposed = next(iter(names))
-        if not proposed or len(proposed) > 63 or any(ord(c) < 32 or ord(c) == 127 for c in proposed):
+        if not proposed or any(not char.isprintable() for char in proposed):
             skipped["unsuitable_ha_name"] += 1
             continue
         if original == proposed:
             skipped["already_matches"] += 1
             continue
         kind = "generic" if generic_name(original, sid) else "factory" if shelly_factory_name(original, mac, matches) else "personalized"
-        automatic = kind != "personalized" and not generic_name(proposed, sid) and not shelly_factory_name(proposed, mac, matches)
+        eligible = kind != "personalized" and not generic_name(proposed, sid) and not shelly_factory_name(proposed, mac, matches)
+        automatic = eligible and valid_google_name(proposed)
         candidates.append({"station_id": sid, "google_name": original,
                            "proposed_name": proposed, "mac_address": mac,
                            "ha_device_id": min(record["id"] for record in matches), "match": "mac",
                            "name_kind": kind, "automatic_eligible": automatic,
-                           "manual_review_required": not automatic})
+                           "manual_review_required": not eligible})
     return sorted(candidates, key=lambda row: (row["proposed_name"].casefold(), row["station_id"])), dict(skipped)
 
 
