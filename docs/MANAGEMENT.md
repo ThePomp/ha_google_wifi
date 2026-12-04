@@ -2,7 +2,7 @@
 
 Version 0.11.0 provides **Management** alongside **Overview** and **Map** in the
 integration's sidebar panel. It requires a Home Assistant administrator and a
-currently available Google account network. Local-only mode has no cloud client
+Google account network. Local review decisions can use its cached inventory during outages. Local-only mode has no cloud client
 association inventory. Existing dashboard cards keep working; the Management
 page is part of the bundled sidebar panel.
 
@@ -238,3 +238,10 @@ remain inside authenticated HA responses and local mapping storage; raw manageme
 data is not added to the shareable integration diagnostics. The public demo uses
 fictional devices and locally simulated area mappings, with real network actions
 disabled.
+
+
+Version 0.16.2 adds **Keep current Google names for selected** beside the rename
+actions. The same selection can keep existing names locally, including devices
+whose replacement is too long to send. Confirmation shows the current names;
+individual results identify saved decisions and any items still needing review.
+Keeping names does not enable automatic naming or send Google commands.

@@ -1,5 +1,5 @@
 // Management uses HA services and cached discovery. No provider credentials enter the UI.
-import {languageOf,mapModel,operationFeedback,isLocalHaPath} from './gwi-map-model.js?v=0.16.1';
+import {languageOf,mapModel,operationFeedback,isLocalHaPath} from './gwi-map-model.js?v=0.16.2';
 
 const WORDS={
  en:{title:'Network management',intro:'Map Wi-Fi points to Home Assistant areas and launch network actions.',network:'Network',refresh:'Refresh view',loading:'Loading management…',empty:'Connect a Google account to manage a network.',admin:'A Home Assistant administrator is required to manage this network.',failed:'Management is unavailable. Check the integration and try refreshing.',unavailable:'This network is unavailable. Wait for a successful update.',areas:'Points and areas',areaLabel:'Area',areaHint:'Each device gets a WiFi associated area sensor based on its current wireless point. This estimates coverage rather than physical presence. Device areas stay unchanged unless area following is enabled below.',unmapped:'No area mapped',save:'Save area',saved:'Area mapping saved.',online:'Online',offline:'Offline or unknown',names:'Review unnamed devices',nameHint:'Suggestions use an exact MAC match with Home Assistant. Personalized Google names and ambiguous matches are preserved.',nameLimit:'Automatic naming starts disabled.',noNames:'No unnamed devices with an unambiguous HA MAC match.',proposed:'Suggested HA name',google:'Google name',copy:'Copy suggested name',copied:'Name copied. Apply it in Google Home.',copyFailed:'Copy unavailable. Select and copy the suggested name below.',guide:'Google naming instructions',actions:'Quick actions',actionHint:'Requests are sent only after confirmation. Tests may affect throughput; restarts temporarily interrupt connectivity.',restart_network:'Restart network',restart_point:'Restart point',test_internet:'Test Internet speed',test_mesh:'Test mesh to primary',test_local:'Test local speed',test_clients:'Test WiFi clients',confirm:'Confirm request',cancel:'Cancel',confirmHint:'Send this request to the selected target?',sending:'Sending request…',accepted:'Google accepted the request. Completion is not yet confirmed.',completed:'Google reports the operation completed.',unconfirmed:'The result is unconfirmed. Check the action status before sending again.',actionFailed:'The request failed or its delivery is unconfirmed. Check the action status before sending again.',latest:'Latest operation',status:'Status',primary:'Primary point',selectName:'Suggested device name'},
@@ -35,6 +35,10 @@ Object.assign(WORDS.en,{proposed:'Name to apply in Google',editableHint:'Edit th
 Object.assign(WORDS.pt,{proposed:'Nome a aplicar na Google',editableHint:'Edite o nome proposto antes de confirmar. O nome do dispositivo no HA mantém-se.',keepName:'Manter nome Google atual',keepConfirm:'Aceitar este nome Google localmente. Não volta às sugestões nem à renomeação automática enquanto o nome e o MAC se mantiverem. Não é enviado nenhum pedido à Google.',acceptedNames:'Nomes Google aceites',acceptedHint:'Estes nomes ficam fora das sugestões. Volte a rever para recuperar a sugestão, ou edite o nome Google mais tarde na página do dispositivo Google WiFi.',reviewName:'Voltar a rever nome',reviewConfirm:'Voltar a incluir este dispositivo na revisão de nomes. Se a renomeação automática já estiver ativa, poderá voltar a considerar este dispositivo.',reviewAccepted:'Nome Google atual aceite. Nenhum nome Google foi alterado.',reviewRestored:'O dispositivo voltou à revisão de nomes.',invalidName:'Utilize 1–32 caracteres imprimíveis para o nome Google.',keepInstead:'Este já é o nome Google. Utilize Manter nome Google atual para o aceitar.',openNameDevice:'Abrir controlos do nome do dispositivo',deviceNameHint:'A página do dispositivo Google WiFi também inclui um rascunho do nome e um botão Aplicar nome Google revisto.'});
 Object.assign(WORDS.en,{invalidName:'Use 1–32 printable characters for the Google name.',nameLength:'Name length: {used}/32',nameTooLong:'This name exceeds Google’s 32-character limit. Shorten it before applying; it will not be truncated or sent automatically.',nameRejected:'Google rejected the name change. Review the reason below before trying again.',nameFailureOld:'The Google error details were not saved for this older attempt.',nameFailureInvalid:'Google refused the supplied value. Check the name before trying again.',nameFailurePermission:'Google refused permission. Check that the signed-in account can manage this Wi-Fi network.',nameFailureAuth:'Google rejected authentication. Reauthenticate the integration before trying again.',nameFailureNotFound:'Google could not find this client. Refresh the device list.',nameFailureConflict:'Google reported a conflict. Refresh the name and review it again.',nameFailureRate:'Google limited requests. Wait before starting another batch.',nameFailureUnavailable:'Google is temporarily unavailable. Delivery is unconfirmed; verify the result before resending.',nameFailureReadback:'The request was accepted, but its result could not be read back. Use Verify result; no request was repeated.',nameFailureMismatch:'The name or MAC read back from Google did not match. Use Verify result before resending.',nameFailureResponse:'The response could not be matched to this device and name. Refresh history and verify before resending.',nameFailureDelivery:'Delivery could not be confirmed. Refresh history and verify before resending; no request was repeated.',nameFailureRejected:'Google refused this request without a more specific recognized reason.',nameFailureCancelled:'The request was cancelled before it was sent.',nameFailureIdentity:'The device identity or name changed. No rename was sent; refresh the preview.',nameFailureOffline:'The client must be connected. No rename was sent.',nameFailurePending:'An earlier request is unconfirmed. Verify it before sending another.',nameFailurePreflight:'Fresh device identity could not be confirmed. No rename was sent; refresh the preview.'});
 Object.assign(WORDS.pt,{invalidName:'Utilize 1–32 caracteres imprimíveis para o nome Google.',nameLength:'Tamanho do nome: {used}/32',nameTooLong:'Este nome excede o limite de 32 caracteres da Google. Encurte-o antes de aplicar; não será truncado nem enviado automaticamente.',nameRejected:'A Google rejeitou a alteração de nome. Reveja o motivo abaixo antes de tentar novamente.',nameFailureOld:'Os detalhes do erro Google não foram guardados nesta tentativa antiga.',nameFailureInvalid:'A Google recusou o valor enviado. Reveja o nome antes de tentar novamente.',nameFailurePermission:'A Google recusou a permissão. Confirme que a conta autenticada pode gerir esta rede Wi-Fi.',nameFailureAuth:'A Google rejeitou a autenticação. Volte a autenticar a integração antes de tentar novamente.',nameFailureNotFound:'A Google não encontrou este dispositivo. Atualize a lista de dispositivos.',nameFailureConflict:'A Google comunicou um conflito. Atualize o nome e volte a revê-lo.',nameFailureRate:'A Google limitou os pedidos. Aguarde antes de iniciar outro lote.',nameFailureUnavailable:'A Google está temporariamente indisponível. O envio não está confirmado; verifique o resultado antes de reenviar.',nameFailureReadback:'O pedido foi aceite, mas não foi possível ler o resultado. Utilize Verificar resultado; nenhum pedido foi repetido.',nameFailureMismatch:'O nome ou MAC lido na Google não correspondeu. Utilize Verificar resultado antes de reenviar.',nameFailureResponse:'Não foi possível associar a resposta a este dispositivo e nome. Atualize o histórico e verifique antes de reenviar.',nameFailureDelivery:'Não foi possível confirmar o envio. Atualize o histórico e verifique antes de reenviar; nenhum pedido foi repetido.',nameFailureRejected:'A Google recusou o pedido sem um motivo específico reconhecido.',nameFailureCancelled:'O pedido foi cancelado antes de ser enviado.',nameFailureIdentity:'A identidade ou o nome do dispositivo mudou. Nenhum pedido foi enviado; atualize a pré-visualização.',nameFailureOffline:'O dispositivo tem de estar ligado. Nenhum pedido foi enviado.',nameFailurePending:'Existe um pedido anterior por confirmar. Verifique-o antes de enviar outro.',nameFailurePreflight:'Não foi possível confirmar a identidade atual do dispositivo. Nenhum pedido foi enviado; atualize a pré-visualização.'});
+Object.assign(WORDS.en,{keepSelected:'Keep current Google names for selected',selectReviewable:'Select all reviewable devices',reviewSelection:'{selected} of {eligible} devices selected · {renameable} eligible to rename',keepBatchHint:'Keep the current Google names listed below and hide these devices from future suggestions. This saves local review decisions only; it sends no Google requests and does not enable automatic naming.',keepBatchWorking:'Keeping current Google names · {active} in progress · {done} of {total} checked',keepBatchComplete:'Kept {kept} current Google names locally.',keepBatchStopped:'Stopped keeping current Google names. Review the individual results before continuing.',keepBatchSummary:'{kept} kept · {active} in progress · {skipped} skipped · {review} to review · {remaining} not processed',keepBatchStopping:'Stopping new local decisions. {active} are still in progress.',savingReview:'Saving local review',kept:'Current Google name kept',keepUnconfirmed:'The local decision was not confirmed. Refresh the accepted names before trying again. No Google request was sent.',keepStop:'Stop pending local decisions'});
+Object.assign(WORDS.pt,{keepSelected:'Manter nomes Google dos selecionados',selectReviewable:'Selecionar todos os dispositivos para revisão',reviewSelection:'{selected} de {eligible} dispositivos selecionados · {renameable} elegíveis para renomear',keepBatchHint:'Manter os nomes Google atuais abaixo e retirar estes dispositivos das sugestões futuras. Guarda apenas decisões locais; não envia pedidos à Google nem ativa a renomeação automática.',keepBatchWorking:'A manter nomes Google atuais · {active} em curso · {done} de {total} verificados',keepBatchComplete:'Mantidos {kept} nomes Google atuais localmente.',keepBatchStopped:'Manutenção dos nomes Google interrompida. Reveja os resultados individuais antes de continuar.',keepBatchSummary:'{kept} mantidos · {active} em curso · {skipped} ignorados · {review} para rever · {remaining} por processar',keepBatchStopping:'A parar novas decisões locais. Ainda há {active} em curso.',savingReview:'A guardar revisão local',kept:'Nome Google atual mantido',keepUnconfirmed:'A decisão local não foi confirmada. Atualize os nomes aceites antes de tentar novamente. Não foi enviado nenhum pedido à Google.',keepStop:'Parar decisões locais pendentes'});
+Object.assign(WORDS.en,{keepProgress:'Keep current Google names progress'});
+Object.assign(WORDS.pt,{keepProgress:'Progresso da manutenção dos nomes Google atuais'});
 Object.assign(WORDS.en,{nameConfirm:'Review the current and chosen Google names and the selected network before confirming. The HA device name stays unchanged. This one-time request does not enable automatic naming.'});
 Object.assign(WORDS.pt,{nameConfirm:'Reveja o nome Google atual, o nome escolhido e a rede selecionada antes de confirmar. O nome do dispositivo no HA mantém-se. Este pedido pontual não ativa a renomeação automática.'});
 const CSS=`*{box-sizing:border-box}
@@ -227,13 +231,13 @@ export class GwiManagement extends HTMLElement {
     const save=button(this._t('concurrencySave'),()=>this._saveNameConcurrency());save.dataset.write='name-concurrency';save.dataset.entity=this._data.entity_id||'';controls.append(label,save);setting.append(controls,node('p',this._t('concurrencyHelp')));names.append(setting);
    }else names.append(node('p',this._t('concurrencyUpgrade')));
    const toolbar=node('div');toolbar.className='buttons name-controls';
-   const allLabel=node('label',this._t('selectAll'));allLabel.className='select-all';
-   this._selectAllNames=node('input');this._selectAllNames.type='checkbox';this._selectAllNames.setAttribute('aria-label',this._t('selectAll'));this._selectAllNames.style.cssText='width:20px;min-height:20px';
-   this._selectAllNames.addEventListener('change',()=>{this._selectedNames.clear();if(this._selectAllNames.checked)for(const c of this._eligibleNames())this._selectedNames.set(c.entity_id,this._nameFingerprint(c));this._nameConfirmHost.replaceChildren();this._updateNameSelection();});allLabel.prepend(this._selectAllNames);
+   const selectLabel=this._t(this._data.rename.review_acceptance?'selectReviewable':'selectAll'),allLabel=node('label',selectLabel);allLabel.className='select-all';
+   this._selectAllNames=node('input');this._selectAllNames.type='checkbox';this._selectAllNames.setAttribute('aria-label',selectLabel);this._selectAllNames.style.cssText='width:20px;min-height:20px';
+   this._selectAllNames.addEventListener('change',()=>{this._selectedNames.clear();if(this._selectAllNames.checked)for(const c of this._selectableNames())this._selectedNames.set(c.entity_id,this._nameFingerprint(c));this._nameConfirmHost.replaceChildren();this._updateNameSelection();});allLabel.prepend(this._selectAllNames);
    this._renameSelected=button(this._t('renameSelected'),()=>this._confirmBatch(false));this._renameAll=button(this._t('renameAll'),()=>this._confirmBatch(true));
-   toolbar.append(allLabel,this._renameSelected,this._renameAll);names.append(toolbar);
+   toolbar.append(allLabel,this._renameSelected,this._renameAll);this._keepSelected=null;if(this._data.rename.review_acceptance){this._keepSelected=button(this._t('keepSelected'),()=>this._confirmKeepSelected());toolbar.append(this._keepSelected);}names.append(toolbar);
    this._selectionStatus=node('p');this._selectionStatus.setAttribute('role','status');this._selectionStatus.style.margin='0';toolbar.append(this._selectionStatus);
-  }else{this._selectAllNames=this._renameSelected=this._renameAll=this._selectionStatus=null;}
+  }else{this._selectAllNames=this._renameSelected=this._renameAll=this._keepSelected=this._selectionStatus=null;}
   this._batchHost=node('div');names.append(this._batchHost);this._renderBatchProgress();
   const automaticSettings=node('details');this._automaticSettings=automaticSettings;automaticSettings.className='automatic-settings';automaticSettings.open=automaticOpen;const automaticSummary=node('summary',this._t('namesStatus'));this._automaticState=node('span');this._automaticState.className='automatic-state';automaticSummary.append(this._automaticState);automaticSettings.append(automaticSummary);const limit=node('p',this._t('nameLimit'));limit.className='notice';automaticSettings.append(limit);
   this._nameStatus=node('p');this._nameStatus.setAttribute('role','status');automaticSettings.append(this._nameStatus);
@@ -338,16 +342,31 @@ export class GwiManagement extends HTMLElement {
   const pending=new Set((this._data.rename.history||[]).filter(r=>r.state==='unconfirmed').map(r=>r.station_id));
   return this._data.name_candidates.map(c=>this._namePreview(c)).filter(c=>this._validName(c)&&!pending.has(c.station_id)&&c.entity_id&&this._hass?.states[c.entity_id]?.state!=='unavailable'&&this._hass?.states[c.entity_id]?.attributes?.google_name===c.google_name);
  }
+ _reviewableNames(){
+  if(this._data?.rename?.review_acceptance!==true)return [];
+  const pending=new Set((this._data.rename.history||[]).filter(r=>r.state==='unconfirmed').map(r=>r.station_id));
+  return this._data.name_candidates.map(c=>this._namePreview(c)).filter(c=>{const name=this._hass?.states[c.entity_id]?.attributes?.google_name;return c.entity_id&&c.station_id&&c.mac_address&&!pending.has(c.station_id)&&(name===undefined||name===c.google_name);});
+ }
+ _selectableNames(){return this._data?.rename?.review_acceptance?this._reviewableNames():this._eligibleNames();}
  _updateNameSelection(){
-  const candidates=this._eligibleNames(),byId=new Map(candidates.map(c=>[c.entity_id,c]));
+  const candidates=this._selectableNames(),byId=new Map(candidates.map(c=>[c.entity_id,c])),renameable=this._eligibleNames();
   for(const [id,fingerprint] of this._selectedNames)if(!byId.has(id)||this._nameFingerprint(byId.get(id))!==fingerprint)this._selectedNames.delete(id);
-  const disabled=this._busy||this._loading||!this._admin||this._network()?.unavailable;
-  for(const check of this._content.querySelectorAll('input[data-name-select]')){check.checked=this._selectedNames.has(check.dataset.nameSelect);check.disabled=Boolean(disabled||!byId.has(check.dataset.nameSelect));}
+  const localDisabled=this._busy||this._loading||!this._admin||!this._network(),disabled=localDisabled||this._network()?.unavailable;
+  const selectionDisabled=this._data?.rename?.review_acceptance?localDisabled:disabled;
+  for(const check of this._content.querySelectorAll('input[data-name-select]')){check.checked=this._selectedNames.has(check.dataset.nameSelect);check.disabled=Boolean(selectionDisabled||!byId.has(check.dataset.nameSelect));}
   if(!this._selectAllNames)return;
   const count=this._selectedNames.size;
-  this._selectAllNames.checked=candidates.length>0&&count===candidates.length;this._selectAllNames.indeterminate=count>0&&count<candidates.length;this._selectAllNames.disabled=Boolean(disabled||!candidates.length);
-  this._renameSelected.disabled=Boolean(disabled||!count);this._renameAll.disabled=Boolean(disabled||!candidates.length);
-  this._selectionStatus.textContent=this._tf('selectionCount',{selected:count,eligible:candidates.length});
+  this._selectAllNames.checked=candidates.length>0&&count===candidates.length;this._selectAllNames.indeterminate=count>0&&count<candidates.length;this._selectAllNames.disabled=Boolean(selectionDisabled||!candidates.length);
+  this._renameSelected.disabled=Boolean(disabled||!count||[...this._selectedNames.keys()].some(id=>!renameable.some(c=>c.entity_id===id)));this._renameAll.disabled=Boolean(disabled||!renameable.length);
+  if(this._keepSelected)this._keepSelected.disabled=Boolean(localDisabled||!count);
+  this._selectionStatus.textContent=this._tf(this._data?.rename?.review_acceptance?'reviewSelection':'selectionCount',{selected:count,eligible:candidates.length,renameable:renameable.length});
+ }
+ _confirmKeepSelected(){
+  if(this._busy||!this._admin)return;
+  const preview=this._reviewableNames().filter(c=>this._selectedNames.has(c.entity_id)).map(c=>({...c}));
+  if(!preview.length)return;
+  const scope=this._scope,generation=this._generation;
+  this._confirmName('keepSelected',this._tf('batchDevices',{count:preview.length}),()=>this._runNameBatch(preview,scope,generation,false,'keep'),preview);
  }
  _confirmBatch(all){
   if(this._busy||!this._admin||this._network()?.unavailable)return;
@@ -357,10 +376,11 @@ export class GwiManagement extends HTMLElement {
   this._confirmName(all?'renameAll':'renameSelected',preview.length===1?(this._language==='pt'?'1 dispositivo':'1 device'):this._tf('batchDevices',{count:preview.length}),approved=>this._runNameBatch(preview,scope,generation,approved),preview);
  }
  _confirmName(label,target,run,preview=[],requiresManual=false){
-  if(this._busy||!this._admin||this._network()?.unavailable&&!['keepName','reviewName'].includes(label))return;
-  this._nameConfirmHost.replaceChildren();const box=node('div');box.className='confirmation';box.append(node('strong',this._t(label)+' · '+(target===this._data.name?'':target+' · ')+this._data.name),node('p',this._t(label==='keepName'?'keepConfirm':label==='reviewName'?'reviewConfirm':label==='undoName'?'nameUndoConfirm':['enableNames','resumeNames'].includes(label)?'autoNameConfirm':'nameConfirm')));
-  if(preview.length){box.append(node('p',this._tf('batchHint',{limit:this._nameConcurrency()})));const list=node('ul');list.style.cssText='max-height:220px;overflow:auto;padding-inline-start:24px';for(const c of preview)list.append(node('li',c.google_name+' → '+this._nameTarget(c)+' · '+c.mac_address));box.append(list);}
-  requiresManual||=preview.some(c=>c.manual_review_required);
+  if(this._busy||!this._admin||this._network()?.unavailable&&!['keepName','reviewName','keepSelected'].includes(label))return;
+  const keeping=label==='keepSelected';
+  this._nameConfirmHost.replaceChildren();const box=node('div');box.className='confirmation';box.append(node('strong',this._t(label)+' · '+(target===this._data.name?'':target+' · ')+this._data.name),node('p',this._t(keeping?'keepBatchHint':label==='keepName'?'keepConfirm':label==='reviewName'?'reviewConfirm':label==='undoName'?'nameUndoConfirm':['enableNames','resumeNames'].includes(label)?'autoNameConfirm':'nameConfirm')));
+  if(preview.length){if(!keeping)box.append(node('p',this._tf('batchHint',{limit:this._nameConcurrency()})));const list=node('ul');list.style.cssText='max-height:220px;overflow:auto;padding-inline-start:24px';for(const c of preview)list.append(node('li',(keeping?c.google_name:c.google_name+' → '+this._nameTarget(c))+' · '+c.mac_address));box.append(list);}
+  requiresManual||=!keeping&&preview.some(c=>c.manual_review_required);
   let consent;
   const confirm=button(this._t('confirm'),()=>{if(requiresManual&&!consent?.checked)return;this._nameConfirmHost.replaceChildren();run(!!consent?.checked);});confirm.className='primary';
   if(requiresManual){box.append(node('p',this._t('overrideHint')));const label=node('label',this._t('overrideConsent'));label.className='override-consent';consent=node('input');consent.type='checkbox';consent.setAttribute('aria-label',this._t('overrideConsent'));consent.addEventListener('change',()=>{confirm.disabled=!consent.checked;});label.prepend(consent);box.append(label);confirm.disabled=true;}
@@ -368,37 +388,40 @@ export class GwiManagement extends HTMLElement {
  }
  _renderBatchProgress(){
   if(!this._batchHost)return;this._batchHost.replaceChildren();const batch=this._batch;if(!batch||batch.scope!==this._scope)return;
-  const box=node('div');box.className='notice';const done=batch.results.length,verified=batch.results.filter(r=>r.state==='verified').length,skipped=batch.results.filter(r=>r.state==='skipped').length;
-  const active=batch.active.size,review=batch.results.filter(r=>!['verified','skipped'].includes(r.state)).length;
-  const status=node('p',batch.running?(batch.stopRequested?this._tf('batchStopping',{active}):this._tf('batchWorking',{active,done,total:batch.total})):this._t(batch.stopped?'batchStopped':'batchComplete'));
-  status.setAttribute('role','status');status.setAttribute('aria-live','polite');box.append(status,node('p',this._tf('batchSummary',{verified,skipped,active,review,remaining:batch.total-done-active})));
-  for(const name of batch.active.values())box.append(node('p',name+' · '+this._t('sendingName')));
+  const keeping=batch.mode==='keep',box=node('div');box.className='notice';const done=batch.results.length,verified=batch.results.filter(r=>r.state==='verified').length,kept=batch.results.filter(r=>r.state==='kept').length,skipped=batch.results.filter(r=>r.state==='skipped').length;
+  const active=batch.active.size,review=batch.results.filter(r=>!['verified','kept','skipped'].includes(r.state)).length;
+  const status=node('p',batch.running?(batch.stopRequested?this._tf(keeping?'keepBatchStopping':'batchStopping',{active}):this._tf(keeping?'keepBatchWorking':'batchWorking',{active,done,total:batch.total})):keeping?(batch.stopped?this._t('keepBatchStopped'):this._tf('keepBatchComplete',{kept})):this._t(batch.stopped?'batchStopped':'batchComplete'));
+  status.setAttribute('role','status');status.setAttribute('aria-live','polite');box.append(status,node('p',this._tf(keeping?'keepBatchSummary':'batchSummary',{verified,kept,skipped,active,review,remaining:batch.total-done-active})));
+  for(const name of batch.active.values())box.append(node('p',name+' · '+this._t(keeping?'savingReview':'sendingName')));
   if(batch.refreshFailed)box.append(node('p',this._t('batchRefreshFailed')));
-  const progress=node('progress');progress.max=batch.total;progress.value=done;progress.setAttribute('aria-label',this._t('batchProgress'));progress.style.width='100%';box.append(progress);
-  if(batch.results.length){const list=node('ul');list.style.cssText='max-height:300px;overflow:auto;padding-inline-start:24px';for(const r of [...batch.results].sort((a,b)=>a.index-b.index)){const item=node('li',r.name+' · '+this._t(r.state));if(!['verified','skipped'].includes(r.state))item.append(node('p',this._nameFailure({...r,new_name:r.name})));list.append(item);}box.append(list);}
-  if(batch.running){const stop=button(this._t('stopBatch'),()=>{batch.stopRequested=true;this._renderBatchProgress();});stop.disabled=batch.stopRequested;box.append(stop);}
+  const progress=node('progress');progress.max=batch.total;progress.value=done;progress.setAttribute('aria-label',this._t(keeping?'keepProgress':'batchProgress'));progress.style.width='100%';box.append(progress);
+  if(batch.results.length){const list=node('ul');list.style.cssText='max-height:300px;overflow:auto;padding-inline-start:24px';for(const r of [...batch.results].sort((a,b)=>a.index-b.index)){const item=node('li',r.name+' · '+this._t(r.state));if(!['verified','kept','skipped'].includes(r.state))item.append(node('p',keeping?this._t('keepUnconfirmed'):this._nameFailure({...r,new_name:r.name})));list.append(item);}box.append(list);}
+  if(batch.running){const stop=button(this._t(keeping?'keepStop':'stopBatch'),()=>{batch.stopRequested=true;this._renderBatchProgress();});stop.disabled=batch.stopRequested;box.append(stop);}
   this._batchHost.append(box);
  }
- async _runNameBatch(preview,scope,generation,overrideApproved=false){
+ async _runNameBatch(preview,scope,generation,overrideApproved=false,mode='rename'){
+  if(!['rename','keep'].includes(mode))return;
+  const keeping=mode==='keep',target=c=>keeping?c.google_name:this._nameTarget(c);
   const sameView=()=>this._connected&&this._scope===scope&&this._generation===generation&&this._admin;
-  const current=()=>sameView()&&Boolean(this._network())&&!this._network().unavailable;
-  if(this._busy||!current()||preview.some(c=>c.manual_review_required)&&!overrideApproved)return;
-  const batch={scope,total:preview.length,results:[],active:new Map(),limit:this._nameConcurrency(),running:true,stopRequested:false,stopped:false};this._batch=batch;this._busy=true;this._say(null);this._updateDisabled();
+  const current=()=>sameView()&&Boolean(this._network())&&(keeping||!this._network().unavailable);
+  if(this._busy||!current()||keeping&&this._data?.rename?.review_acceptance!==true||!keeping&&preview.some(c=>c.manual_review_required)&&!overrideApproved)return;
+  const batch={scope,mode,total:preview.length,results:[],active:new Map(),limit:this._nameConcurrency(),running:true,stopRequested:false,stopped:false};this._batch=batch;this._busy=true;this._say(null);this._updateDisabled();
   const run=async(candidate,index)=>{
-   batch.active.set(candidate.entity_id,this._nameTarget(candidate));this._renderBatchProgress();
+   batch.active.set(candidate.entity_id,target(candidate));this._renderBatchProgress();
    let result='unconfirmed',failure={reason:'response_mismatch'};
    try{
-    const data=await this._call('rename_client',this._renamePayload(candidate,overrideApproved));
+    const data=await this._call(keeping?'set_name_review':'rename_client',keeping?{entity_id:candidate.entity_id,expected_google_name:candidate.google_name,expected_mac:candidate.mac_address,accepted:true}:this._renamePayload(candidate,overrideApproved));
     if(data?.scope!==scope||!Array.isArray(data.name_candidates))throw Error('Wrong network response');
     const record=data.name_result;
-    const matching=record?.station_id===candidate.station_id&&record.mac_address===candidate.mac_address&&record.new_name===this._nameTarget(candidate)&&record.kind==='rename'&&record.automatic===false;
-    result=matching&&['verified','rejected','cancelled'].includes(record.state)?record.state:'unconfirmed';
+    const identity=record?.station_id===candidate.station_id&&record.mac_address===candidate.mac_address;
+    const matching=identity&&(keeping?record.google_name===candidate.google_name&&record.state==='accepted'&&data.accepted_names?.some(c=>c.station_id===candidate.station_id&&c.mac_address===candidate.mac_address&&c.google_name===candidate.google_name):record.new_name===this._nameTarget(candidate)&&record.kind==='rename'&&record.automatic===false);
+    result=keeping?(matching?'kept':'unconfirmed'):matching&&['verified','rejected','cancelled'].includes(record.state)?record.state:'unconfirmed';
     failure=matching?record.failure:failure;
    }catch(error){result='unconfirmed';failure=this._nameRequestFailure(error);}
    finally{
-    batch.active.delete(candidate.entity_id);batch.results.push({index,name:this._nameTarget(candidate),state:result,failure});
+    batch.active.delete(candidate.entity_id);batch.results.push({index,name:target(candidate),state:result,failure});
     if(sameView())this._selectedNames.delete(candidate.entity_id);
-    if(result!=='verified'){batch.stopped=true;batch.stopRequested=true;}
+    if(result!==(keeping?'kept':'verified')){batch.stopped=true;batch.stopRequested=true;}
     if(this._batch===batch&&sameView())this._renderBatchProgress();
    }
   };
@@ -407,8 +430,8 @@ export class GwiManagement extends HTMLElement {
    while(index<preview.length&&!batch.stopRequested&&current()){
     const wave=[];
     while(index<preview.length&&wave.length<batch.limit&&!batch.stopRequested&&current()){
-     const position=index++,candidate=preview[position],eligible=this._eligibleNames().find(c=>c.entity_id===candidate.entity_id);
-     if(!eligible||this._nameFingerprint(eligible)!==this._nameFingerprint(candidate)){batch.results.push({index:position,name:candidate.proposed_name,state:'skipped'});this._selectedNames.delete(candidate.entity_id);continue;}
+     const position=index++,candidate=preview[position],eligible=(keeping?this._reviewableNames():this._eligibleNames()).find(c=>c.entity_id===candidate.entity_id);
+     if(!eligible||this._nameFingerprint(eligible)!==this._nameFingerprint(candidate)){batch.results.push({index:position,name:target(candidate),state:'skipped'});this._selectedNames.delete(candidate.entity_id);continue;}
      wave.push(run(candidate,position));
     }
     this._renderBatchProgress();await Promise.allSettled(wave);
@@ -494,8 +517,8 @@ export class GwiManagement extends HTMLElement {
  _updateFeedback(){
   const network=this._network();
   const names=network?.nameSync||this._data?.rename;
-  if(this._automaticState&&names)this._automaticState.textContent=this._t(names.paused_reason?'paused':names.enabled?'enabled':'disabled');
-  if(this._nameStatus&&names){this._nameStatus.textContent=this._t('namesStatus')+': '+this._t(names.paused_reason?'paused':names.enabled?'enabled':'disabled')+' · '+this._t('renamedCount')+': '+(names.verified_count||0)+' · '+this._t('pendingCount')+': '+(names.unconfirmed_count||0)+'. '+this._t('refreshNames');this._nameToggle.textContent=this._t(names.enabled?'disableNames':'enableNames');this._nameResume.hidden=!names.paused_reason||!names.enabled;}
+  if(this._automaticState&&names)this._automaticState.textContent=this._t(names.enabled?(names.paused_reason?'paused':'enabled'):'disabled');
+  if(this._nameStatus&&names){this._nameStatus.textContent=this._t('namesStatus')+': '+this._t(names.enabled?(names.paused_reason?'paused':'enabled'):'disabled')+' · '+this._t('renamedCount')+': '+(names.verified_count||0)+' · '+this._t('pendingCount')+': '+(names.unconfirmed_count||0)+'. '+this._t('refreshNames');this._nameToggle.textContent=this._t(names.enabled?'disableNames':'enableNames');this._nameResume.hidden=!names.paused_reason||!names.enabled;}
   for(const item of this._feedbackNodes||[]){
    const target=item.target.kind==='network'?network:network?.points.find(p=>p.id===item.target.id);
    const feedback=operationFeedback(target?.operation,this._language);

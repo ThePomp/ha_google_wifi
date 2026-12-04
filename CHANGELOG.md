@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.16.2 — Keep selected Google names locally (beta)
+
+- Add **Keep current Google names for selected**, with a frozen confirmation,
+  per-device results, configured concurrency, stop/drain and no automatic replay.
+- Let long or invalid proposed replacements and disconnected devices remain
+  selectable for local acceptance, including during network outages. Renaming
+  keeps its stricter eligibility and protected-name confirmation.
+- Validate each accepted response against the exact Google name/MAC and the
+  accepted list. Keep current naming opt-ins, device identities, areas and history.
+- Label a disabled automatic opt-in **Disabled** even when an old pause reason
+  remains. Update English documentation and EN/PT labels and safety regressions.
+
+This frontend feature uses existing 0.16.0+ local review services. It can be applied
+without an HA restart and sends no Google requests unless a separate rename is
+explicitly confirmed. It does not change MQTT or household lighting configuration.
+
 ## 0.16.1 — Name validation and actionable rejection feedback (beta)
 
 - Correct the client-label limit from 63 to 32 UTF-16 units, matching Google's

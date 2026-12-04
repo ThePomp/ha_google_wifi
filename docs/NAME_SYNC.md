@@ -22,10 +22,10 @@ A suggestion requires all of the following:
   including case and punctuation; equal labels produce no suggestion.
 - One Google station for that MAC in the selected network, and an exact MAC
   match with one agreed HA device name. IP-only and ambiguous matches are skipped.
-- A name containing 1–32 printable UTF-16 units (matching Google's Android client). Sending a change
-  additionally requires a currently connected client and available cloud network.
-  The length restriction is a
-  conservative integration limit, not a documented Google API limit.
+- A non-empty printable HA name. Long HA names remain reviewable so their Google
+  label can be kept or edited to a shorter target. An actual Google name write
+  requires 1–32 printable UTF-16 units (matching Google's Android client), a
+  currently connected client and an available cloud network.
 
 Use **Apply name in Google** to review and confirm one suggestion.
 
@@ -299,3 +299,34 @@ Older records contain no exact Google error details. The panel says so and may
 also identify an overlength target from the stored proposed name. It never
 invents the old HTTP status or resends a request to recover an error message.
 Automatic naming remains disabled unless explicitly enabled by an administrator.
+
+
+## Keep current names for selected devices (0.16.2)
+
+Select the devices to review and choose **Keep current Google names for selected**.
+The confirmation lists the exact current Google names and MACs. Confirming saves
+local accepted-name decisions; it does not call Google's rename API, enable
+automatic naming, change HA device names or move device areas. Protected Google
+labels do not require overwrite consent when the action only keeps them.
+
+The selection includes devices whose proposed replacement is too long or invalid,
+and disconnected clients. These may still keep their current Google name during
+a network outage. An unresolved name write must be verified first. **Rename
+selected** stays disabled if any selected target is ineligible for a rename; edit
+the proposed target or deselect it to rename the rest. **Rename all eligible**
+continues to apply only valid rename candidates.
+
+Each local decision validates its frozen station, Google name and MAC. Requests
+use the configured per-network concurrency limit and refresh the cached view once
+the current group drains. A failed or unconfirmed decision stops pending work;
+already-sent requests can finish. Results distinguish confirmed kept names,
+changed previews, unconfirmed local decisions and unprocessed items. No decision
+is replayed automatically. **Stop pending local decisions** leaves sent work to
+finish. Network changes or loss of administrator access also stop new work.
+
+Kept devices remain in **Accepted Google names**, with **Review name again** to
+return them to suggestions later. The installed 0.16.0+ backend already supports
+these local decisions; the frontend patch can therefore be applied without an HA
+restart. Backend-loaded version metadata changes only after the usual complete
+integration update. Disabled automatic naming is now labelled **Disabled**, even
+when a previous failed rename left a stored pause reason.

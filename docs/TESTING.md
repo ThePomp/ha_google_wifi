@@ -129,3 +129,11 @@ untruncated long HA suggestions, per-item EN/PT refusal reasons, legacy records
 without stored details, bounded malformed provider error bodies, fixed-code
 privacy, and write-versus-read-back failure classification. These tests use
 fictional providers or loopback HTTP; they do not replay household name writes.
+
+
+Version 0.16.2 adds local bulk-keep coverage: exact frozen current names and MACs,
+independence from edited replacement drafts, protected-name preservation without
+overwrite consent, invalid/long/offline selection, cancellation, stale identities,
+bounded concurrency, group refresh, explicit stop/drain, mismatched and lost
+responses, no replay, administrator/network boundaries and Portuguese feedback.
+Fixtures assert that these actions never dispatch a Google rename or naming opt-in.

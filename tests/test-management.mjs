@@ -45,6 +45,116 @@ function editableEnvironment(count=1,protectedFirst=false){
 }
 function editName(root,value,index=0){const input=root.querySelectorAll('input[data-name-draft]')[index];assert.ok(input);input.value=value;input.dispatchEvent(new input.ownerDocument.defaultView.Event('input'));return input;}
 
+function keepEnvironment({count=3,concurrency=2,handler}={}){
+ const records=new Map(),accepted=new Set();let env;
+ for(const scope of ['entry:one','entry:two'])records.set(scope,Array.from({length:count},(_,i)=>({station_id:'client'+i,entity_id:'sensor.'+scope.replace(':','_')+'_client'+i,google_name:'Chosen Google label '+i,proposed_name:'HA device '+i,mac_address:'02:00:00:00:00:'+i.toString(16).padStart(2,'0'),manual_review_required:true})));
+ const response=(scope,record)=>({...data(scope),rename:{writable:true,enabled:false,review_acceptance:true,editable_names:true,max_concurrent:concurrency,history:[]},name_candidates:records.get(scope).filter(c=>!accepted.has(scope+':'+c.station_id)).map(c=>({...c})),accepted_names:records.get(scope).filter(c=>accepted.has(scope+':'+c.station_id)).map(c=>({...c})),...(record?{name_result:record}:{})});
+ env=environment(async request=>{
+  const p=request.service_data,scope=p.entity_id.includes('entry_two')?'entry:two':'entry:one';
+  if(request.service==='get_management')return response(scope);
+  assert.equal(request.service,'set_name_review','Keeping names must never dispatch a Google rename or naming opt-in');
+  const row=records.get(scope).find(c=>c.entity_id===p.entity_id);assert.ok(row);
+  const approve=()=>{assert.equal(p.accepted,true);assert.equal(p.expected_google_name,row.google_name);assert.equal(p.expected_mac,row.mac_address);accepted.add(scope+':'+row.station_id);return response(scope,{station_id:row.station_id,mac_address:row.mac_address,google_name:row.google_name,state:'accepted'});};
+  return handler?handler({request,row,scope,approve,response,env}):approve();
+ });
+ for(const rows of records.values())for(const row of rows)env.hass.states[row.entity_id]={state:'Example point',attributes:{google_name:row.google_name}};
+ return {...env,records,accepted,response};
+}
+const finishKeep=async card=>{for(let i=0;i<20&&card._busy;i++)await settle();assert.equal(card._busy,false);};
+function selectAllReviews(root){const input=root.querySelector('input[aria-label="Select all reviewable devices"]');assert.ok(input);input.click();return input;}
+
+test('keep selected confirms the frozen current names and never renames or opts in',async()=>{
+ const {root,card,calls,accepted}=keepEnvironment();await settle();
+ selectName(root,0);selectName(root,2);editName(root,'An unused edited target',0);
+ click(root,'Keep current Google names for selected');
+ assert.match(root.querySelector('.confirmation').textContent,/sends no Google requests/);
+ assert.equal(root.querySelectorAll('.confirmation li').length,2);
+ assert.match(root.querySelector('.confirmation li').textContent,/Chosen Google label 0/);
+ assert.doesNotMatch(root.querySelector('.confirmation').textContent,/An unused edited target/);
+ assert.equal(root.querySelector('.confirmation input[type=checkbox]'),null);
+ assert.equal(calls.length,1);click(root,'Confirm request');await finishKeep(card);
+ const reviews=calls.filter(c=>c.service==='set_name_review');assert.equal(reviews.length,2);
+ assert.deepEqual(reviews.map(c=>c.service_data.entity_id),['sensor.entry_one_client0','sensor.entry_one_client2']);
+ for(const c of reviews)assert.deepEqual(Object.keys(c.service_data).sort(),['accepted','entity_id','expected_google_name','expected_mac']);
+ assert.equal(accepted.size,2);assert.equal(card._data.accepted_names.length,2);assert.equal(card._data.name_candidates.length,1);
+ assert.match(root.textContent,/Kept 2 current Google names locally/);assert.equal(root.querySelector('progress').getAttribute('aria-label'),'Keep current Google names progress');assert.equal(card._data.rename.enabled,false);
+ assert.equal(calls.some(c=>['rename_client','set_name_sync'].includes(c.service)),false);
+});
+
+test('long invalid proposed names and disconnected clients remain selectable for keep only',async()=>{
+ const {root,card,hass,calls}=keepEnvironment({count:2});await settle();
+ editName(root,'x'.repeat(40),0);editName(root,'Bad\tname',1);
+ hass.states['sensor.entry_one_client1'].state='unavailable';card.hass={...hass};
+ selectAllReviews(root);assert.equal(root.querySelectorAll('input[data-name-select]:checked').length,2);
+ assert.equal(click(root,'Rename selected').disabled,true);assert.equal(click(root,'Rename all eligible').disabled,true);
+ assert.equal(click(root,'Keep current Google names for selected').disabled,false);click(root,'Confirm request');await finishKeep(card);
+ assert.match(root.textContent,/Kept 2 current Google names locally/);assert.equal(calls.filter(c=>c.service==='set_name_review').length,2);
+});
+
+test('bulk keep works during a network outage and does not change automatic naming',async()=>{
+ const {root,card,hass,calls}=keepEnvironment();await settle();
+ hass.states['sensor.entry_one'].state='unavailable';card.hass={...hass};
+ selectAllReviews(root);click(root,'Keep current Google names for selected');click(root,'Confirm request');await finishKeep(card);
+ assert.equal(card._data.accepted_names.length,3);assert.equal(card._data.rename.enabled,false);
+ assert.equal(calls.filter(c=>c.service==='set_name_review').length,3);
+ assert.equal(calls.some(c=>c.service==='rename_client'||c.service==='set_name_sync'),false);
+});
+
+test('a disabled automatic opt-in is labelled Disabled even with a retained refusal reason',async()=>{
+ const {root,card}=keepEnvironment();await settle();card._data.rename.paused_reason='request_rejected';card._update();
+ assert.equal(card._automaticState.textContent,'Disabled');assert.equal(card._nameResume.hidden,true);
+ assert.match(root.textContent,/Automatic naming: Disabled/);
+});
+
+test('cancelling bulk keep saves no decision and changing a frozen name skips it',async()=>{
+ const {root,card,hass,calls}=keepEnvironment({concurrency:1,handler:({row,approve,env})=>{if(row.station_id==='client0')env.hass.states['sensor.entry_one_client1'].attributes.google_name='Changed by another manager';return approve();}});await settle();
+ selectAllReviews(root);click(root,'Keep current Google names for selected');click(root,'Cancel');assert.equal(calls.length,1);
+ click(root,'Keep current Google names for selected');click(root,'Confirm request');await finishKeep(card);
+ assert.deepEqual(calls.filter(c=>c.service==='set_name_review').map(c=>c.service_data.entity_id),['sensor.entry_one_client0','sensor.entry_one_client2']);
+ assert.equal(card._batch.results.find(r=>r.index===1).state,'skipped');
+});
+
+test('bulk keep bounds concurrency and refreshes once each wave drains',async()=>{
+ const pending=new Map();let active=0,peak=0;
+ const {root,card,calls}=keepEnvironment({count:5,concurrency:2,handler:({row,approve})=>new Promise(resolve=>{peak=Math.max(peak,++active);pending.set(row.station_id,()=>{active--;resolve(approve());});})});await settle();
+ selectAllReviews(root);click(root,'Keep current Google names for selected');click(root,'Confirm request');await settle();
+ assert.equal(calls.filter(c=>c.service==='set_name_review').length,2);assert.equal(peak,2);
+ pending.get('client1')();await settle();assert.equal(calls.filter(c=>c.service==='get_management').length,1);
+ pending.get('client0')();await settle();assert.equal(calls.filter(c=>c.service==='set_name_review').length,4);
+ pending.get('client3')();pending.get('client2')();await settle();assert.equal(calls.filter(c=>c.service==='set_name_review').length,5);
+ pending.get('client4')();await finishKeep(card);
+ assert.equal(peak,2);assert.equal(card._data.accepted_names.length,5);assert.match(root.textContent,/Kept 5 current Google names locally/);
+});
+
+for(const bad of ['network','client','mac','name','missing_list','throw'])test('unconfirmed bulk keep stops pending decisions without replay: '+bad,async()=>{
+ const {root,card,calls,hass}=keepEnvironment({concurrency:1,handler:({row,scope,response})=>{
+  if(bad==='throw')throw Error('Connection closed');
+  const record={station_id:row.station_id,mac_address:row.mac_address,google_name:row.google_name,state:'accepted'};
+  const d=response(scope,record);d.accepted_names=[{...row}];
+  if(bad==='network')d.scope='entry:two';if(bad==='client')record.station_id='other';if(bad==='mac')record.mac_address='02:00:00:00:00:ff';if(bad==='name')record.google_name='Another label';if(bad==='missing_list')d.accepted_names=[];return d;
+ }});await settle();selectAllReviews(root);click(root,'Keep current Google names for selected');click(root,'Confirm request');await finishKeep(card);
+ assert.equal(calls.filter(c=>c.service==='set_name_review').length,1);assert.equal(card._batch.stopped,true);
+ assert.match(root.textContent,/local decision was not confirmed/);assert.doesNotMatch(root.textContent,/Kept 1 current Google/);
+ for(let i=0;i<20;i++)card.hass={...hass};assert.equal(calls.filter(c=>c.service==='set_name_review').length,1);
+});
+
+test('stopping a local review wave drains sent decisions without dispatching more',async()=>{
+ const pending=[];const {root,card,calls}=keepEnvironment({count:5,concurrency:2,handler:({approve})=>new Promise(resolve=>pending.push(()=>resolve(approve())))});await settle();
+ selectAllReviews(root);click(root,'Keep current Google names for selected');click(root,'Confirm request');await settle();
+ click(root,'Stop pending local decisions');pending[0]();await settle();assert.equal(card._busy,true);pending[1]();await finishKeep(card);
+ assert.equal(calls.filter(c=>c.service==='set_name_review').length,2);assert.match(root.textContent,/2 kept · 0 in progress · 0 skipped · 0 to review · 3 not processed/);
+});
+
+test('bulk keep respects admin rights, unresolved writes, network changes and Portuguese labels',async()=>{
+ const {root,card,hass,calls}=keepEnvironment();await settle();card._data.rename.history=[{station_id:'client1',state:'unconfirmed'}];card._renderContent();card._updateDisabled();
+ assert.equal(root.querySelectorAll('input[data-name-select]')[1].disabled,true);selectName(root,0);card.hass={...hass,user:{is_admin:false}};
+ assert.equal([...root.querySelectorAll('button')].some(b=>b.textContent==='Keep current Google names for selected'),false);card._confirmKeepSelected();assert.equal(calls.filter(c=>c.service==='set_name_review').length,0);
+ card.hass={...hass,user:{is_admin:true},language:'pt-PT'};await settle();if(!root.querySelector('input[data-name-select]').checked)selectName(root,0);click(root,'Manter nomes Google dos selecionados');
+ assert.match(root.querySelector('.confirmation').textContent,/não envia pedidos à Google/);click(root,'Cancelar');
+ const selector=card._selector;selector.value='entry:two';selector.dispatchEvent(new selector.ownerDocument.defaultView.Event('change'));await settle();
+ assert.equal(card._selectedNames.size,0);assert.equal(calls.filter(c=>c.service==='set_name_review').length,0);
+});
+
 test('a custom edited target is frozen independently of the HA match and still needs protected-name consent',async()=>{
  const {root,calls,card}=editableEnvironment(1,true);await settle();const input=editName(root,'Preferred Google label');
  click(root,'Apply name in Google');assert.match(root.querySelector('.confirmation').textContent,/Chosen Google label → Preferred Google label/);assert.equal(click(root,'Confirm request').disabled,true);
