@@ -1,6 +1,7 @@
 # Publication checklist
 
-The repository is `spkon/ha_google_wifi`, version 0.9.3. Ownership links and
+The repository is `spkon/ha_google_wifi`. The current release version comes from
+`custom_components/google_wifi_insights/manifest.json`. Ownership links and
 maintainer metadata are set. The owner approved public visibility and the MIT
 licence. The full notice is included at the repository root and inside the
 integration so that HACS installations also receive it.
@@ -29,13 +30,20 @@ license.
 Sources: [HACS general requirements](https://www.hacs.dev/docs/publish/start/) and
 [integration layout/release requirements](https://www.hacs.dev/docs/publish/integration/).
 
-## 0.9.3 release gates
+## Release gates
 
 Run all commands in [TESTING.md](TESTING.md), review minimum/latest HA jobs and
 HACS/hassfest results, and inspect dependency audits before publishing. Use a
 release/tag matching the manifest and attach the allowlisted manual archive with
 its SHA-256. The archive has deterministic timestamps/permissions and LF text.
 Do not publish private local audit evidence or the surrounding Smart Home folder.
+
+Review tracked source, release notes, archive members and screenshot provenance
+before publishing. Compare any saved private identifiers only offline, outside
+the public checkout. Demo images must use fictional data and contain no private
+metadata. Exclude live diagnostics, inventories, credentials, backup/recovery
+files and deployment reports from both Git history updates and release assets.
+Keep private validation outcomes separate from public compatibility claims.
 
 Local `brand/` assets are provided for HA 2026.3+ and current HACS. A central
 Brands submission is not needed for those assets. Default HACS catalogue inclusion

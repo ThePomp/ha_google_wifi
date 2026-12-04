@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.3 — Defer optional startup diagnostics (beta)
+## 0.16.3 — Startup lifecycle fixes and deferred diagnostics (beta)
 
 - Validate core Google networks, point status and client associations at startup,
   then defer optional traffic/history, firmware/hardware, sensitive-MAC operations,
@@ -12,6 +12,11 @@
   startup-only snapshot. Preserve all naming opt-ins and area settings.
 - Add real HA startup-barrier, identity, cancellation, failure/recovery and naming
   regressions, with all external HTTP blocked in tests. No live boot-time claim.
+
+Existing device/entity IDs, local names, accepted-name decisions, point-to-area
+mappings and automatic-naming opt-ins are preserved. Missing measurements remain
+unknown until their source supplies them. The integration does not change MQTT
+discovery or lighting automations; bridge optimizations are distributed separately.
 
 Activation requires a normal backend integration update during maintenance.
 Copying frontend assets alone does not activate this change.
