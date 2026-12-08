@@ -1,5 +1,8 @@
 """Dynamic entities with stable IDs and device relationships."""
 
+import logging
+import time
+
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -15,6 +18,7 @@ def add_dynamic_entities(coordinator, entry, async_add_entities, factory):
 
     @callback
     def discover():
+        started = time.perf_counter()
         entities = []
         for network_id, network in (coordinator.data or {}).get("networks", {}).items():
             for kind, items in (
@@ -32,6 +36,10 @@ def add_dynamic_entities(coordinator, entry, async_add_entities, factory):
                         entities.extend(discovered)
         if entities:
             async_add_entities(entities)
+        elapsed = time.perf_counter() - started
+        if elapsed > 0.25:
+            logging.getLogger(__name__ + ".timing").warning(
+                "GWI timing: discovering %d new entities took %.2f s (blocks the event loop)", len(entities), elapsed)
 
     discover()
     entry.async_on_unload(coordinator.async_add_listener(discover))
