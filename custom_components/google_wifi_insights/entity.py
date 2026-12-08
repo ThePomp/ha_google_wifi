@@ -37,14 +37,6 @@ def add_dynamic_entities(coordinator, entry, async_add_entities, factory):
     entry.async_on_unload(coordinator.async_add_listener(discover))
 
 
-# Entities whose state or attributes also depend on data outside their own item
-# (network-wide counts, operations, locations) are always rewritten.
-NETWORK_SCOPED_KEYS = frozenset({
-    "clients", "weak_clients", "clients_with_quality", "diagnosis", "saturation",
-    "operation_status", "last_operation",
-}) | frozenset(MONITORED_ACTIONS)
-
-
 class WifiEntity(CoordinatorEntity):
     _attr_has_entity_name = True
     # Full diagnostics remain available live and through get_google_metrics. Recording
@@ -60,9 +52,6 @@ class WifiEntity(CoordinatorEntity):
         super().__init__(coordinator)
         self.network_id, self.kind, self.item_id = network_id, kind, item_id
         self.key = key
-        self._last_item = None
-        self._last_signature = None
-        self._written = False
         self._entry_id = entry.entry_id
         self._scope = f"{entry.entry_id}:{network_id}"
         self._attr_unique_id = f"{entry.entry_id}:{network_id}:{kind}:{item_id}:{key}"
@@ -140,28 +129,6 @@ class WifiEntity(CoordinatorEntity):
             super().available and network.get("reachable", True)
             and bool(self.item) and self.item.get("reachable", True)
         )
-
-    @callback
-    def _handle_coordinator_update(self):
-        """Rewrite the state only when something this entity shows has changed.
-
-        Every poll used to rewrite every entity (about twenty per client), each
-        rebuilding its attributes, in one burst on the event loop. Snapshots are
-        replaced, never mutated, so comparing the previous item is safe.
-        """
-        item = self.item
-        if self.kind == "network" or self.key in NETWORK_SCOPED_KEYS:
-            signature = None
-        else:
-            network = (self.coordinator.data or {}).get("networks", {}).get(self.network_id, {})
-            signature = (self.available, network.get("reachable", True))
-        previous, self._last_item = self._last_item, item
-        if (signature is not None and self._written and previous is not None
-                and signature == self._last_signature and (previous is item or previous == item)):
-            return
-        self._last_signature = signature
-        self._written = True
-        super()._handle_coordinator_update()
 
     @property
     def operation_feedback(self):
