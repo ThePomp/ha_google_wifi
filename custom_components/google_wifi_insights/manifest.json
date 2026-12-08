@@ -2,10 +2,7 @@
   "domain": "google_wifi_insights",
   "name": "Google WiFi Insights",
   "after_dependencies": [
-    "frontend",
-    "http",
-    "matter",
-    "panel_custom"
+    "matter"
   ],
   "codeowners": [
     "@spkon"

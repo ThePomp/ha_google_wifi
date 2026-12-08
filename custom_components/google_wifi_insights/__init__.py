@@ -1,11 +1,13 @@
 """Google WiFi Insights custom integration."""
 
+from homeassistant.core import callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, PLATFORMS
+from .const import CONF_LITE, DEFAULT_LITE, DOMAIN, PLATFORMS
 from .coordinator import WifiCoordinator
-from .frontend import async_setup_frontend, async_unload_frontend
 from .services import register_services
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -21,8 +23,9 @@ async def async_setup_entry(hass, entry):
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    await async_setup_frontend(hass, entry.entry_id)
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
+    if entry.options.get(CONF_LITE, DEFAULT_LITE):
+        _remove_stale_client_entities(hass, entry)
     coordinator.async_start_lag_monitor()
     coordinator.async_start_deferred_refresh()
     coordinator.async_start_name_sync()
@@ -34,10 +37,25 @@ async def async_reload_entry(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unloaded:
-        async_unload_frontend(hass, entry.entry_id)
-    return unloaded
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_config_entry_device(hass, entry, device_entry):
+    """Let the user delete stale devices from the UI."""
+    return True
+
+
+@callback
+def _remove_stale_client_entities(hass, entry):
+    """Lite mode keeps no per-device entities: drop those left by earlier versions."""
+    ent_reg = er.async_get(hass)
+    dev_reg = dr.async_get(hass)
+    for ent in list(er.async_entries_for_config_entry(ent_reg, entry.entry_id)):
+        if ":client:" in (ent.unique_id or ""):
+            ent_reg.async_remove(ent.entity_id)
+    for dev in list(dr.async_entries_for_config_entry(dev_reg, entry.entry_id)):
+        if not er.async_entries_for_device(ent_reg, dev.id, include_disabled_entities=True):
+            dev_reg.async_remove_device(dev.id)
 
 
 async def async_remove_entry(hass, entry):

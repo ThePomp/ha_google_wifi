@@ -45,4 +45,6 @@ def full_mode_by_default(monkeypatch):
     except Exception:  # pragma: no cover - transport-only tests do not import Home Assistant
         return
     monkeypatch.setattr(entity, "DEFAULT_LITE", False)
+    import custom_components.google_wifi_insights as package
+    monkeypatch.setattr(package, "DEFAULT_LITE", False)
     monkeypatch.setattr(entity, "BATCH_SIZE", 10**6)  # tests expect entities to exist immediately
