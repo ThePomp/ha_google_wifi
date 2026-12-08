@@ -247,3 +247,17 @@ async def test_entry_removal_unloads_only_its_devices_and_services_fail_cleanly(
     assert real_hass.services.has_service(DOMAIN, "get_capabilities")
     with pytest.raises(HomeAssistantError):
         await real_hass.services.async_call(DOMAIN, "get_capabilities", {"entity_id": network}, blocking=True, return_response=True)
+
+
+async def test_lite_mode_creates_no_per_client_entities_and_lists_devices_on_the_point(real_hass, monkeypatch):
+    network = network_fixture(40)
+    entry = await setup_fixture(real_hass, monkeypatch, {"networks": {"home": network}}, options={"lite_mode": True})
+    states = real_hass.states.async_all()
+    assert not [s for s in states if s.attributes.get("gwi_kind") == "client"]
+    assert len(states) < 100
+    points = [s for s in states if s.attributes.get("gwi_kind") == "point" and s.attributes.get("gwi_metric") == "clients"]
+    assert len(points) == 1
+    details = points[0].attributes["client_details"]
+    assert len(details) == 40
+    assert {"name", "mac_address", "ip_address", "rssi", "download_mbps", "upload_mbps"} <= set(details[0])
+    assert await real_hass.config_entries.async_unload(entry.entry_id)

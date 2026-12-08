@@ -35,3 +35,13 @@ def forbid_external_http(monkeypatch):
 
     monkeypatch.setattr(aiohttp.ClientSession, "_request", local_async)
     monkeypatch.setattr(requests.sessions.Session, "request", local_sync)
+
+
+@pytest.fixture(autouse=True)
+def full_mode_by_default(monkeypatch):
+    """Existing tests exercise per-client entities; the new default is lite mode."""
+    try:
+        import custom_components.google_wifi_insights.entity as entity
+    except Exception:  # pragma: no cover - transport-only tests do not import Home Assistant
+        return
+    monkeypatch.setattr(entity, "DEFAULT_LITE", False)

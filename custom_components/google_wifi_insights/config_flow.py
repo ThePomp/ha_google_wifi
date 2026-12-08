@@ -25,6 +25,7 @@ from .const import (
     CONF_ADVANCED,
     CONF_DESTRUCTIVE,
     DEFAULT_INTERVAL,
+    DEFAULT_LITE,
     DOMAIN,
     MIN_INTERVAL,
 )
@@ -302,6 +303,7 @@ class OptionsFlow(config_entries.OptionsFlow):
             if not errors:
                 options = {**self.config_entry.options, "scan_interval": user_input["scan_interval"]}
                 if self.config_entry.data["mode"] == "cloud":
+                    options["lite_mode"] = user_input.get("lite_mode", DEFAULT_LITE)
                     if gateway:
                         options["lan_gateway"] = gateway
                     else:
@@ -317,6 +319,8 @@ class OptionsFlow(config_entries.OptionsFlow):
                 ),
             ): vol.All(vol.Coerce(int), vol.Range(min=MIN_INTERVAL, max=3600))
         }
+        if self.config_entry.data["mode"] == "cloud":
+            fields[vol.Optional("lite_mode", default=self.config_entry.options.get("lite_mode", DEFAULT_LITE))] = bool
         if self.config_entry.data["mode"] == "local":
             text = "\n".join(
                 f"{point['name']}={point['host']}"

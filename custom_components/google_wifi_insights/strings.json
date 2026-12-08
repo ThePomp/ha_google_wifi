@@ -86,6 +86,7 @@
         "title": "Polling",
         "data": {
           "scan_interval": "Polling interval (seconds)",
+          "lite_mode": "Lite mode: no entities per connected device (devices are listed in each point's attributes)",
           "points": "Points (Name=IP per line)",
           "lan_gateway": "LAN gateway (optional)"
         },

@@ -261,6 +261,12 @@ def enrich_snapshot(hass, entry, snapshot):
                     client["name"] = own.name_by_user
                     client["name_source"] = "user"
         for ap_id, point in network["points"].items():
-            point["client_list"] = [c["name"] for c in network["clients"].values()
-                                    if c.get("connected") is True and c.get("ap_id") == ap_id]
+            connected = [c for c in network["clients"].values()
+                         if c.get("connected") is True and c.get("ap_id") == ap_id]
+            point["client_list"] = [c["name"] for c in connected]
+            point["client_details"] = [
+                {key: c.get(key) for key in (
+                    "name", "mac_address", "ip_address", "connection_type", "wireless_band",
+                    "rssi", "signal_quality", "download_mbps", "upload_mbps")}
+                for c in connected]
     return snapshot

@@ -5,7 +5,7 @@ from homeassistant.helpers import device_registry
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import CONF_LITE, DEFAULT_LITE, DOMAIN
 from .operations import MONITORED_ACTIONS, latest, summary
 
 
@@ -15,6 +15,9 @@ def add_dynamic_entities(coordinator, entry, async_add_entities, factory):
 
     @callback
     def discover():
+        # Lite mode: one entity set per network and access point; the devices
+        # connected to each point are listed in its `client_details` attribute.
+        lite = entry.options.get(CONF_LITE, DEFAULT_LITE)
         entities = []
         for network_id, network in (coordinator.data or {}).get("networks", {}).items():
             for kind, items in (
@@ -22,6 +25,8 @@ def add_dynamic_entities(coordinator, entry, async_add_entities, factory):
                 ("point", network["points"]),
                 ("client", network["clients"]),
             ):
+                if lite and kind == "client":
+                    continue
                 for item_id, item in items.items():
                     key = (network_id, kind, item_id)
                     if key in seen:
@@ -45,7 +50,7 @@ class WifiEntity(CoordinatorEntity):
     _unrecorded_attributes = frozenset({
         "google_telemetry", "usage_windows", "usage_hourly", "usage_window",
         "firmware_information", "lan_information", "network_information",
-        "local_status", "devices", "operations", "capabilities",
+        "local_status", "devices", "client_details", "operations", "capabilities",
     })
 
     def __init__(self, coordinator, entry, network_id, kind, item_id, item, key):
@@ -196,6 +201,8 @@ class WifiEntity(CoordinatorEntity):
             attributes.update(
                 {
                     "devices": item.get("client_list", []),
+                    **({"client_details": item.get("client_details", [])}
+                       if self.coordinator.config_entry.options.get(CONF_LITE, DEFAULT_LITE) else {}),
                     "mapped_area": item.get("mapped_area"),
                     "mapped_area_id": item.get("mapped_area_id"),
                     "unassigned_clients": network.get("unassigned_clients"),
