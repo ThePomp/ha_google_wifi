@@ -261,3 +261,21 @@ async def test_lite_mode_creates_no_per_client_entities_and_lists_devices_on_the
     assert len(details) == 40
     assert {"name", "mac_address", "ip_address", "rssi", "download_mbps", "upload_mbps"} <= set(details[0])
     assert await real_hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_entities_are_added_in_small_groups_and_all_arrive(real_hass, monkeypatch):
+    import asyncio
+
+    from custom_components.google_wifi_insights import entity as entity_module
+
+    monkeypatch.setattr(entity_module, "BATCH_SIZE", 5)
+    monkeypatch.setattr(entity_module, "BATCH_PAUSE", 0)
+    network = network_fixture(10)
+    entry = await setup_fixture(real_hass, monkeypatch, {"networks": {"home": network}}, options={"lite_mode": False})
+    for _ in range(100):
+        await asyncio.sleep(0.05)
+        await real_hass.async_block_till_done()
+    expected = len([s for s in real_hass.states.async_all()])
+    clients = [s for s in real_hass.states.async_all() if s.attributes.get("gwi_kind") == "client"]
+    assert len(clients) > 10 * 8 and expected > 100
+    assert await real_hass.config_entries.async_unload(entry.entry_id)

@@ -1,5 +1,9 @@
 """Dynamic entities with stable IDs and device relationships."""
 
+import asyncio
+import logging
+import time
+
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -9,12 +13,23 @@ from .const import CONF_LITE, DEFAULT_LITE, DOMAIN
 from .operations import MONITORED_ACTIONS, latest, summary
 
 
+BATCH_SIZE = 5
+BATCH_PAUSE = 0.2
+
+
+async def _add_in_batches(entities, async_add_entities):
+    for start in range(0, len(entities), BATCH_SIZE):
+        await asyncio.sleep(BATCH_PAUSE)
+        async_add_entities(entities[start:start + BATCH_SIZE])
+
+
 @callback
 def add_dynamic_entities(coordinator, entry, async_add_entities, factory):
     seen = set()
 
     @callback
     def discover():
+        started = time.perf_counter()
         # Lite mode: one entity set per network and access point; the devices
         # connected to each point are listed in its `client_details` attribute.
         lite = entry.options.get(CONF_LITE, DEFAULT_LITE)
@@ -35,8 +50,19 @@ def add_dynamic_entities(coordinator, entry, async_add_entities, factory):
                     if discovered:
                         seen.add(key)
                         entities.extend(discovered)
-        if entities:
-            async_add_entities(entities)
+        if len(entities) <= BATCH_SIZE:
+            if entities:
+                async_add_entities(entities)
+        else:
+            # Each new entity costs real time on the event loop: add them in small
+            # groups with pauses so Home Assistant stays responsive.
+            async_add_entities(entities[:BATCH_SIZE])
+            entry.async_create_background_task(
+                coordinator.hass, _add_in_batches(entities[BATCH_SIZE:], async_add_entities), f"{DOMAIN} add entities")
+        elapsed = time.perf_counter() - started
+        if elapsed > 0.25:
+            logging.getLogger(__name__ + ".timing").warning(
+                "GWI timing: discovering %d new entities took %.2f s (blocks the event loop)", len(entities), elapsed)
 
     discover()
     entry.async_on_unload(coordinator.async_add_listener(discover))

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from collections import Counter
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
@@ -35,6 +36,17 @@ from .shelly_radio import ShellyRadio
 from .telemetry import timestamp
 
 OPERATION_POLL_SECONDS = 5
+_TIMING = logging.getLogger(__name__ + ".timing")
+SLOW_STEP_SECONDS = 0.25
+LAG_WARNING_SECONDS = 1.0
+
+
+def _lap(label, started, limit=SLOW_STEP_SECONDS):
+    """Log a step that ran longer than `limit` seconds; returns a fresh start time."""
+    elapsed = time.perf_counter() - started
+    if elapsed > limit:
+        _TIMING.warning("GWI timing: %s took %.2f s", label, elapsed)
+    return time.perf_counter()
 
 
 class WifiCoordinator(DataUpdateCoordinator):
@@ -83,20 +95,31 @@ class WifiCoordinator(DataUpdateCoordinator):
             await self.management.async_load()
             await self.client_areas.async_load()
             await self.names.async_load()
-            snapshot = enrich_snapshot(self.hass, self.config_entry, apply_roaming(await self.client.snapshot(), self.data))
+            t = time.perf_counter()
+            raw = await self.client.snapshot()
+            t = _lap("client.snapshot (waiting for Google, does not block HA)", t, 5)
+            roamed = apply_roaming(raw, self.data)
+            t = _lap("apply_roaming (blocks the event loop)", t)
+            snapshot = enrich_snapshot(self.hass, self.config_entry, roamed)
+            t = _lap("enrich_snapshot (blocks the event loop)", t)
             self._merge_local_points(snapshot)
+            t = _lap("_merge_local_points (blocks the event loop)", t)
             if isinstance(self.client, CloudClient) and not self.client.defer_optional:
                 configured_hosts = {p["host"] for entry in self.hass.config_entries.async_entries(DOMAIN)
                                     if entry.data.get("mode") == "local" for p in entry.data.get("points", [])}
                 await self.lan.enrich_cloud(snapshot, configured_hosts, self.config_entry.options.get("lan_gateway"))
+                t = _lap("lan.enrich_cloud (LAN reads, does not block HA)", t, 5)
             for network in snapshot["networks"].values():
                 for point in network["points"].values():
                     apply_point_information(point)
                 apply_network_information(network)
+            t = _lap("apply_*_information (blocks the event loop)", t)
             if not self.client.defer_optional:
                 async with self._radio_update_lock:
                     snapshot = await self.radio.enrich(snapshot)
+                t = _lap("radio.enrich (Shelly reads, does not block HA)", t, 5)
             self._update_device_metadata(snapshot)
+            t = _lap("_update_device_metadata (blocks the event loop)", t)
             if isinstance(self.client, CloudClient):
                 for nid, network in snapshot["networks"].items():
                     operations = deepcopy(self.client._operations.get(nid, []))
@@ -117,7 +140,9 @@ class WifiCoordinator(DataUpdateCoordinator):
                     self._failed_networks = set(failures)
             for nid, network in snapshot["networks"].items():
                 network["name_sync"] = self.names.summary(nid)
-            return self.client_areas.apply(self.management.apply(snapshot))
+            result = self.client_areas.apply(self.management.apply(snapshot))
+            _lap("management/client_areas apply (blocks the event loop)", t)
+            return result
         except AuthError:
             raise ConfigEntryAuthFailed("Google authentication needs renewal") from None
         except RateLimitError as error:
@@ -145,6 +170,20 @@ class WifiCoordinator(DataUpdateCoordinator):
     def _cancel_startup_task(self):
         if self._startup_task and not self._startup_task.done():
             self._startup_task.cancel()
+
+    @callback
+    def async_start_lag_monitor(self):
+        """Report when the HA event loop stalls, whatever the cause, to tie it to the steps above."""
+        self.config_entry.async_create_background_task(self.hass, self._lag_monitor(), f"{DOMAIN} loop lag monitor")
+
+    async def _lag_monitor(self):
+        interval = 0.5
+        while True:
+            started = time.perf_counter()
+            await asyncio.sleep(interval)
+            lag = time.perf_counter() - started - interval
+            if lag > LAG_WARNING_SECONDS:
+                _TIMING.warning("GWI timing: the HA event loop was blocked for %.1f s", lag)
 
     @callback
     def async_start_name_sync(self):
