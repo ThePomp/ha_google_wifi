@@ -21,7 +21,9 @@ from .capabilities import ADVANCED, DESTRUCTIVE
 from .const import (
     CONF_ADVANCED,
     CONF_DESTRUCTIVE,
+    CONF_FULL_HOURS,
     CONF_INTERVAL,
+    DEFAULT_FULL_HOURS,
     DEFAULT_INTERVAL,
     DOMAIN,
 )
@@ -95,6 +97,11 @@ class WifiCoordinator(DataUpdateCoordinator):
             await self.management.async_load()
             await self.client_areas.async_load()
             await self.names.async_load()
+            if isinstance(self.client, CloudClient):
+                hours = self.config_entry.options.get(CONF_FULL_HOURS, DEFAULT_FULL_HOURS)
+                last = self.client.last_full_at
+                if hours and last is not None and time.monotonic() - last >= hours * 3600:
+                    self.client.full_due = True
             t = time.perf_counter()
             raw = await self.client.snapshot()
             t = _lap("client.snapshot (waiting for Google, does not block HA)", t, 5)
@@ -104,7 +111,9 @@ class WifiCoordinator(DataUpdateCoordinator):
             t = _lap("enrich_snapshot (blocks the event loop)", t)
             self._merge_local_points(snapshot)
             t = _lap("_merge_local_points (blocks the event loop)", t)
-            if isinstance(self.client, CloudClient) and not self.client.defer_optional:
+            # LAN and Shelly reads belong to a full read only (light polls skip them).
+            full = getattr(self.client, "last_snapshot_full", not self.client.defer_optional)
+            if isinstance(self.client, CloudClient) and full:
                 configured_hosts = {p["host"] for entry in self.hass.config_entries.async_entries(DOMAIN)
                                     if entry.data.get("mode") == "local" for p in entry.data.get("points", [])}
                 await self.lan.enrich_cloud(snapshot, configured_hosts, self.config_entry.options.get("lan_gateway"))
@@ -114,7 +123,7 @@ class WifiCoordinator(DataUpdateCoordinator):
                     apply_point_information(point)
                 apply_network_information(network)
             t = _lap("apply_*_information (blocks the event loop)", t)
-            if not self.client.defer_optional:
+            if full and not self.client.defer_optional:
                 async with self._radio_update_lock:
                     snapshot = await self.radio.enrich(snapshot)
                 t = _lap("radio.enrich (Shelly reads, does not block HA)", t, 5)

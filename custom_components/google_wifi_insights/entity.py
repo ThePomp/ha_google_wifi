@@ -15,6 +15,10 @@ from .operations import MONITORED_ACTIONS, latest, summary
 
 BATCH_SIZE = 5
 BATCH_PAUSE = 0.2
+TELEMETRY_STATE_KEYS = (
+    "usage_windows", "usage_hourly", "networkInformation",
+    "firmwareInformation", "lanInformation", "hardwareSetupInformation",
+)
 
 
 async def _add_in_batches(entities, async_add_entities):
@@ -265,7 +269,11 @@ class WifiEntity(CoordinatorEntity):
                 "Negative dBm measured by the client radio. Shelly samples are read locally and MAC-verified; Google connection ratings are separate."
             )
         if self.key == "google_telemetry_at":
-            attributes["google_telemetry"] = item.get("google_telemetry", {})
+            # Only the fields the dashboard map reads. The full Google payload made
+            # every state write (and every open frontend) carry hundreds of KB; it
+            # stays available through the get_google_metrics service and diagnostics.
+            telemetry = item.get("google_telemetry", {})
+            attributes["google_telemetry"] = {key: telemetry[key] for key in TELEMETRY_STATE_KEYS if key in telemetry}
             attributes["measurement"] = "Read-only Google telemetry; absent fields are not supplied. The timestamp is the HA retrieval time."
         if self.key in ("firmware_notes_count", "update_status", "update_required", "update_progress_raw", "new_firmware_version"):
             attributes["firmware_information"] = item.get("firmware_information", {})

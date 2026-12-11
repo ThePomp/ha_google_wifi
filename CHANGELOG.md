@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.17.0 — Light polling and lighter states (beta)
+
+- A normal poll now reads only the network list, status and client list from Google
+  (three requests) plus the points' local status. Traffic, usage history, firmware
+  and hardware extras, LAN/Shelly diagnostics and the router-side MAC lookup run in
+  a **full read**: once after startup, when **Refresh Google metrics** is pressed,
+  or every `full_refresh_hours` (new option, default 0 = never automatically).
+- Between full reads the last traffic sample is reused and marked stale; MACs and
+  extras come from their caches. Operations the user started are still followed.
+- The `google_telemetry` state attribute keeps only the fields the dashboard map
+  reads (usage windows/hourly, network, firmware, LAN and hardware information).
+  The full payload remains available through `get_google_metrics` and diagnostics.
+  This removes multi-second event-loop stalls and large frontend updates.
+- Default polling interval raised from 120 to 300 seconds.
+
+Existing device/entity IDs, names, areas and options are preserved.
+
 ## 0.16.3 — Startup lifecycle fixes and deferred diagnostics (beta)
 
 - Validate core Google networks, point status and client associations at startup,

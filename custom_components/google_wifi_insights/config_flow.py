@@ -24,6 +24,8 @@ from .auth import CredentialInputError, normalize_email, normalize_google_token
 from .const import (
     CONF_ADVANCED,
     CONF_DESTRUCTIVE,
+    CONF_FULL_HOURS,
+    DEFAULT_FULL_HOURS,
     DEFAULT_INTERVAL,
     DEFAULT_LITE,
     DOMAIN,
@@ -304,6 +306,7 @@ class OptionsFlow(config_entries.OptionsFlow):
                 options = {**self.config_entry.options, "scan_interval": user_input["scan_interval"]}
                 if self.config_entry.data["mode"] == "cloud":
                     options["lite_mode"] = user_input.get("lite_mode", DEFAULT_LITE)
+                    options[CONF_FULL_HOURS] = user_input.get(CONF_FULL_HOURS, DEFAULT_FULL_HOURS)
                     if gateway:
                         options["lan_gateway"] = gateway
                     else:
@@ -321,6 +324,7 @@ class OptionsFlow(config_entries.OptionsFlow):
         }
         if self.config_entry.data["mode"] == "cloud":
             fields[vol.Optional("lite_mode", default=self.config_entry.options.get("lite_mode", DEFAULT_LITE))] = bool
+            fields[vol.Optional(CONF_FULL_HOURS, default=self.config_entry.options.get(CONF_FULL_HOURS, DEFAULT_FULL_HOURS))] = vol.All(vol.Coerce(int), vol.Range(min=0, max=168))
         if self.config_entry.data["mode"] == "local":
             text = "\n".join(
                 f"{point['name']}={point['host']}"

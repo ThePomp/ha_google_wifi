@@ -86,10 +86,12 @@
         "title": "Recolha de dados",
         "data": {
           "scan_interval": "Intervalo de consulta (segundos)",
+          "full_refresh_hours": "Leitura completa a cada N horas (tráfego, histórico, MACs); 0 = só no arranque e com o botão Atualizar",
           "points": "Pontos (Nome=IP por linha)",
           "lan_gateway": "Gateway LAN (opcional)"
         },
         "data_description": {
+          "full_refresh_hours": "Uma leitura normal só lê o estado e a lista de clientes. A leitura completa dá mais trabalho ao router principal, por isso só corre quando necessário.",
           "lan_gateway": "IP do point principal na rede local. A configuração dos points de uma entrada local também é reutilizada; deixa vazio para usar apenas leituras cloud."
         }
       },

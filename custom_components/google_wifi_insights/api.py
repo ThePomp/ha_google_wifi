@@ -286,6 +286,14 @@ class CloudClient:
         self._speed_next_read = {}
         self._optional_cache, self._optional_next, self._read_status = {}, {}, {}
         self._histories, self._action_status, self._operations = {}, {}, {}
+        # Light polling (0.17): a normal poll reads only groups, status and stations.
+        # Traffic, history, extras and the router-side MAC lookup run in a "full"
+        # read: once after startup, on the Refresh button, or every N hours.
+        self.full_due = True
+        self.last_full_at = None
+        self.last_snapshot_full = False
+        self._full_now = False
+        self._metrics_cache = {}
         self._action_lock = asyncio.Lock()
         self._mesh_requests = {}
         self._optional_slots = asyncio.Semaphore(3)
@@ -597,13 +605,17 @@ class CloudClient:
                 if error.status:
                     operation["http_status"] = error.status
 
-    async def _station_macs(self, group_id, stations):
-        """Read MACs in bounded batches. Never run tests or modify router settings."""
+    async def _station_macs(self, group_id, stations, lookup=True):
+        """Read MACs in bounded batches. Never run tests or modify router settings.
+
+        The lookup is a Google operation executed by the primary router, so it runs
+        only in a full read; light polls reuse the MACs already resolved.
+        """
         now = time.monotonic()
         active = {s["id"] for s in stations if s.get("connected") is True}
         cache = self._mac_cache.setdefault(group_id, {})
         needed = sorted(sid for sid in active if cache.get(sid, (None, 0))[1] < now)
-        if needed and self._mac_retry.get(group_id, 0) <= now:
+        if lookup and needed and self._mac_retry.get(group_id, 0) <= now:
             try:
                 # Limit the total optional work per poll, including operation waiting.
                 async with asyncio.timeout(30):
@@ -649,6 +661,7 @@ class CloudClient:
 
     async def snapshot(self):
         """Keep one inaccessible network from discarding other network readings."""
+        self._full_now = full = (not self.defer_optional) and self.full_due
         try:
             groups_payload = await self._get("groups?prettyPrint=false")
             self.radio_evidence = {"groups": radio_schema(groups_payload), "networks": []}
@@ -679,6 +692,10 @@ class CloudClient:
                     self.network_errors[group_id] = {"state": "invalid_response", "http_status": None}
             if not networks:
                 raise last_error or ApiError("No Google Wifi networks found on this account")
+            self.last_snapshot_full = full
+            if full:
+                self.full_due = False
+                self.last_full_at = time.monotonic()
             return {"networks": networks, "network_errors": self.network_errors.copy()}
         except RateLimitError as error:
             self._retry_until = time.monotonic() + error.retry_after
@@ -704,14 +721,21 @@ class CloudClient:
         for key in ("status", "stations"):
             read_status[key] = {"state": "available", "retrieved_at": collected_at, "stale": False}
         metrics = {}
+        full = self._full_now
         if self.defer_optional:
             for key in ("realtimeMetrics", *READS, *("usage_" + mode for mode in WINDOWS),
                         "groupDetails", "userPreferences"):
                 read_status[key] = {"state": "deferred", "stale": True}
+        elif not full:
+            # Light poll: reuse the last traffic sample, clearly marked stale.
+            metrics = self._metrics_cache.get(group_id, {})
+            previous = read_status.get("realtimeMetrics") or {"state": "deferred"}
+            read_status["realtimeMetrics"] = {**previous, "stale": True}
         else:
             # Traffic is optional. A throttled request still triggers backoff.
             try:
                 metrics = await self._get(prefix + "realtimeMetrics?prettyPrint=false")
+                self._metrics_cache[group_id] = metrics
                 read_status["realtimeMetrics"] = {"state": "available", "retrieved_at": collected_at, "stale": False}
             except AuthError, RateLimitError:
                 raise
@@ -722,12 +746,15 @@ class CloudClient:
             "stations": radio_schema(clients),
             "metrics": radio_schema(metrics),
         })
-        if not self.defer_optional:
+        if full:
             await self._read_network_extras(group, group_id, prefix)
+        elif not self.defer_optional:
+            # Only follows operations the user started; nothing new is requested.
+            await self._poll_operations(group_id)
         extras = self._optional_cache.get(group_id, {})
         network = cloud_network(
             group, status, clients["stations"], metrics,
-            {} if self.defer_optional else await self._station_macs(group_id, clients["stations"]),
+            {} if self.defer_optional else await self._station_macs(group_id, clients["stations"], lookup=full),
             extras.get("speedTestResults", {}),
         )
         for records in ([network], network["points"].values(), network["clients"].values()):

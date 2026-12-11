@@ -87,10 +87,12 @@
         "data": {
           "scan_interval": "Polling interval (seconds)",
           "lite_mode": "Lite mode: no entities per connected device (devices are listed in each point's attributes)",
+          "full_refresh_hours": "Full read every N hours (traffic, usage history, MAC lookup); 0 = only at startup and with the Refresh button",
           "points": "Points (Name=IP per line)",
           "lan_gateway": "LAN gateway (optional)"
         },
         "data_description": {
+          "full_refresh_hours": "A normal poll reads only status and the client list. The full read asks the primary router for more work, so it runs only when needed.",
           "lan_gateway": "Primary Wifi point IP on your local network. Existing local-mode point configuration is also reused; leave blank for cloud-only readings."
         }
       },

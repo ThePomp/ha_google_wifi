@@ -38,6 +38,9 @@ class GoogleButton(WifiEntity, ButtonEntity):
 
     async def async_press(self):
         if self.key == "refresh_metrics":
+            # A full read: traffic, history, extras and MAC lookup, then light polls again.
+            if hasattr(self.coordinator.client, "full_due"):
+                self.coordinator.client.full_due = True
             self.coordinator.client.invalidate(self.network_id)
             await self.coordinator.async_request_refresh()
         else:
