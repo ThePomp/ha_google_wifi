@@ -7,8 +7,8 @@
   deprecation frame inspection (~20 ms each): with ~220 entities this cost 4-5 s
   of blocked event loop on every coordinator update, measured with the HA profiler
   (`helpers/frame.py:get_integration_frame`, 222 calls, 4.5 s).
-- Point and client devices now reference the network device through `via_device`;
-  the parent device is created only when missing instead of once per entity.
+- Entities no longer pass a parent device reference (the `via_device` tuple and
+  identifier lookups are deprecated too); existing devices keep their stored parent link.
 
 
 ## 0.17.0 — Light polling and lighter states (beta)

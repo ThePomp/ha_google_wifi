@@ -72,21 +72,6 @@ def add_dynamic_entities(coordinator, entry, async_add_entities, factory):
     entry.async_on_unload(coordinator.async_add_listener(discover))
 
 
-def _ensure_network_device(coordinator, entry, network_id, network_identifier):
-    """Create the parent network device only when the registry does not have it yet."""
-    registry = device_registry.async_get(coordinator.hass)
-    if registry.async_get_device(identifiers={(DOMAIN, network_identifier)}):
-        return
-    network = coordinator.data["networks"][network_id]
-    registry.async_get_or_create(
-        config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, network_identifier)},
-        name=network["name"],
-        manufacturer="Google",
-        model="Google WiFi network",
-    )
-
-
 class WifiEntity(CoordinatorEntity):
     _attr_has_entity_name = True
     # Full diagnostics remain available live and through get_google_metrics. Recording
@@ -126,9 +111,9 @@ class WifiEntity(CoordinatorEntity):
             if kind == "point"
             else "Network client",
         }
-        if kind != "network":
-            _ensure_network_device(coordinator, entry, network_id, network_identifier)
-            device_fields["via_device"] = (DOMAIN, network_identifier)
+        # No parent reference here: the via_device tuple and registry lookups by
+        # identifier are deprecated (each use costs a stack inspection). Existing
+        # point/client devices keep the parent link already stored in the registry.
         if kind == "point" and item.get("firmware"):
             device_fields["sw_version"] = item["firmware"]
         if kind == "client" and item.get("ha_device_id"):
