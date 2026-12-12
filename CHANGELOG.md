@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.0 — Remove the per-update event-loop stall (beta)
+
+- Build each entity's `DeviceInfo` with keyword fields instead of reading and
+  writing it like a dict. Since HA 2026.12 every dict-style access triggers HA's
+  deprecation frame inspection (~20 ms each): with ~220 entities this cost 4-5 s
+  of blocked event loop on every coordinator update, measured with the HA profiler
+  (`helpers/frame.py:get_integration_frame`, 222 calls, 4.5 s).
+- Point and client devices now reference the network device through `via_device`;
+  the parent device is created only when missing instead of once per entity.
+
+
 ## 0.17.0 — Light polling and lighter states (beta)
 
 - A normal poll now reads only the network list, status and client list from Google

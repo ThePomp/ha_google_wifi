@@ -72,6 +72,21 @@ def add_dynamic_entities(coordinator, entry, async_add_entities, factory):
     entry.async_on_unload(coordinator.async_add_listener(discover))
 
 
+def _ensure_network_device(coordinator, entry, network_id, network_identifier):
+    """Create the parent network device only when the registry does not have it yet."""
+    registry = device_registry.async_get(coordinator.hass)
+    if registry.async_get_device(identifiers={(DOMAIN, network_identifier)}):
+        return
+    network = coordinator.data["networks"][network_id]
+    registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, network_identifier)},
+        name=network["name"],
+        manufacturer="Google",
+        model="Google WiFi network",
+    )
+
+
 class WifiEntity(CoordinatorEntity):
     _attr_has_entity_name = True
     # Full diagnostics remain available live and through get_google_metrics. Recording
@@ -96,30 +111,29 @@ class WifiEntity(CoordinatorEntity):
             if kind == "network"
             else f"{network_identifier}:{kind}:{item_id}"
         )
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, identifier)},
-            name=item["name"],
-            manufacturer="Google" if kind != "client" else None,
-            model="Google WiFi network"
+        self._device_name = item["name"]
+        # DeviceInfo is built in one go with keyword fields. Reading or setting it
+        # like a dict ("name", "via_device_id", "sw_version") is deprecated since
+        # HA 2026.12 and every such access makes HA walk the call stack: ~20 ms per
+        # access, paid by all ~220 entities on each update (4-5 s event-loop stalls).
+        device_fields = {
+            "identifiers": {(DOMAIN, identifier)},
+            "name": item["name"],
+            "manufacturer": "Google" if kind != "client" else None,
+            "model": "Google WiFi network"
             if kind == "network"
             else "Google WiFi point"
             if kind == "point"
             else "Network client",
-        )
+        }
         if kind != "network":
-            network = coordinator.data["networks"][network_id]
-            parent = device_registry.async_get(coordinator.hass).async_get_or_create(
-                config_entry_id=entry.entry_id,
-                identifiers={(DOMAIN, network_identifier)},
-                name=network["name"],
-                manufacturer="Google",
-                model="Google WiFi network",
-            )
-            self._attr_device_info["via_device_id"] = parent.id
+            _ensure_network_device(coordinator, entry, network_id, network_identifier)
+            device_fields["via_device"] = (DOMAIN, network_identifier)
         if kind == "point" and item.get("firmware"):
-            self._attr_device_info["sw_version"] = item["firmware"]
+            device_fields["sw_version"] = item["firmware"]
         if kind == "client" and item.get("ha_device_id"):
-            self._attr_device_info["configuration_url"] = f"homeassistant://config/devices/device/{item['ha_device_id']}"
+            device_fields["configuration_url"] = f"homeassistant://config/devices/device/{item['ha_device_id']}"
+        self._attr_device_info = DeviceInfo(**device_fields)
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
@@ -155,7 +169,7 @@ class WifiEntity(CoordinatorEntity):
                     "network_location": self.coordinator.management.locations.get(self.network_id),
                     "network_location_id": (self.item.get("location") or {}).get("id")}
                    if self.kind == "network" and self.key == "diagnosis" else {}),
-                "device_name": self.item.get("name", self._attr_device_info["name"])}
+                "device_name": self.item.get("name", self._device_name)}
 
     @property
     def available(self):
